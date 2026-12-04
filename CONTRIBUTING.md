@@ -12,13 +12,13 @@ There is no build step and no CI — the site is plain HTML/CSS/JS. To check you
 
 ```bash
 # Run the tests (Node built-ins only)
-node --test tests/
+node --test tests/*.test.js
 
 # Serve the site locally, then open http://localhost:8000
 python3 -m http.server
 
-# Syntax-check: index.html has more than one inline <script>. Copy each one
-# into its own file and check every file
+# Syntax-check: copy each inline JavaScript <script> in index.html into its own
+# file and check every file (skip the type="application/ld+json" block: it is JSON, not JS)
 node --check script1.js
 node --check script2.js
 ```
