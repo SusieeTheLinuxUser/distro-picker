@@ -685,33 +685,6 @@
       line-height: 1.6;
     }
 
-    /* Auth */
-    .auth-section {
-      text-align: center;
-      padding: 3rem;
-    }
-
-    .google-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 1rem;
-      background: white;
-      color: #333;
-      padding: 1rem 2rem;
-      border-radius: 8px;
-      border: none;
-      font-size: 1rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.3s ease;
-      font-family: 'Outfit', sans-serif;
-    }
-
-    .google-btn:hover {
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-      transform: translateY(-2px);
-    }
-
     .user-info {
       display: flex;
       align-items: center;
@@ -1015,7 +988,11 @@
       bgm.volume = 0.4;
       muteBtn.addEventListener('click', () => {
         bgm.muted = !bgm.muted;
-        if (!bgm.muted) bgm.play();
+        if (!bgm.muted) bgm.play().catch(() => {
+          bgm.muted = true;
+          muteBtn.textContent = '🔇';
+          muteBtn.setAttribute('aria-pressed', 'false');
+        });
         muteBtn.textContent = bgm.muted ? '🔇' : '🔊';
         muteBtn.setAttribute('aria-pressed', bgm.muted ? 'false' : 'true');
       });
@@ -1743,7 +1720,8 @@
 
     // Leaderboard
     async function loadVotes() {
-      const { data } = (await supabaseClient?.from('votes').select('*')) ?? {};
+      const { data, error } = (await supabaseClient?.from('votes').select('*')) ?? {};
+      if (error) console.error('DistroMatch: could not load votes', error);
       votes = {};
       lastVote = null;
       (data || []).forEach(row => {
@@ -1944,7 +1922,7 @@
         
         // Restore previous answer
         if (answers[question.id]) {
-          selectOption(answers[question.id], false);
+          selectOption(answers[question.id]);
         }
 
         if (focusQuestion) document.getElementById('currentQuestionTitle').focus();
@@ -1957,7 +1935,7 @@
       }
     }
 
-    function selectOption(value, advance = true) {
+    function selectOption(value) {
       const question = quizQuestions[currentQuestion];
       answers[question.id] = value;
 
@@ -2350,6 +2328,8 @@
     // Tooltips
     function setupTooltips() {
       document.querySelectorAll('.wiki-term').forEach(term => {
+        if (term.dataset.tooltipReady) return;
+        term.dataset.tooltipReady = '1';
         // While any term has focus, the tooltip belongs to it; hover doesn't change or hide it
         const termFocused = () => document.activeElement?.classList.contains('wiki-term');
         term.addEventListener('mouseenter', (e) => { if (!termFocused()) showTooltip(e, term.dataset.term); });
@@ -2419,11 +2399,12 @@
       const distro = distros.find(d => d.name === distroName);
       if (!distro) return;
 
-      const { data } = (await supabaseClient
+      const { data, error } = (await supabaseClient
         ?.from('comments')
         .select('*')
         .eq('distro', distroName)
         .order('created_at', { ascending: false })) ?? {};
+      if (error) console.error('DistroMatch: could not load comments', error);
       const distroComments = data || [];
 
       // Add wiki tooltips to bootloader text
@@ -2487,7 +2468,7 @@
 
           <div style="margin-top: 2rem;">
             ${distroComments.length === 0 ? `
-              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">No comments yet. Be the first!</p>
+              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">${error ? "Couldn't load comments right now." : 'No comments yet. Be the first!'}</p>
             ` : distroComments.map(comment => {
               const canDelete = currentUser && currentUser.id === comment.user_id;
               return `
@@ -2590,7 +2571,8 @@
     }
 
     async function loadProfile(userId) {
-      const { data } = await supabaseClient.from('profiles').select('username, avatar_url').eq('id', userId).single();
+      const { data, error } = await supabaseClient.from('profiles').select('username, avatar_url').eq('id', userId).single();
+      if (error) console.error('DistroMatch: could not load profile', error);
       if (data) {
         currentUser = { id: userId, username: data.username, avatar_url: data.avatar_url };
       }
@@ -2805,7 +2787,11 @@
         return;
       }
 
-      const { data: profile } = await supabaseClient.from('profiles').select('id').ilike('username', escapeLike(username)).maybeSingle();
+      const { data: profile, error: lookupError } = await supabaseClient.from('profiles').select('id').ilike('username', escapeLike(username)).maybeSingle();
+      if (lookupError) {
+        announceAuthError('Could not reach the server. Please try again.');
+        return;
+      }
       if (!profile) {
         announceAuthError('Wrong username or password.');
         return;
