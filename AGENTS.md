@@ -51,6 +51,7 @@ The main `<script>` near the bottom holds, in order:
 
 ## Testing locally
 
+- Tests: `node --test tests/` (Node built-ins only). `tests/logic.test.js` slices code out of `index.html` by markers (`const wikiTerms`, `// Supabase`, `function restartQuiz`, `async function voteForDistro`, `// Form errors`, `// Close any open modal`), so keep those in place or update the test.
 - Quiz, Explore and Wiki: just open `index.html` in a browser.
 - With a server (needed for passkeys): `python3 -m http.server` (or `npx serve -l 8000`), then http://localhost:8000.
 - Syntax check: pull the inline script out and run `node --check` on it.
