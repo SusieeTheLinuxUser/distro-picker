@@ -4,7 +4,7 @@ Thanks for helping out! This file explains how to build, test, and send changes.
 
 ## What this project is
 
-DistroPicker is a quiz that recommends a Linux distro based on your hardware, GPU, and experience level — plus an install guide, a distro wiki, and a community leaderboard. It is a single static `index.html` (HTML, CSS, and vanilla JS); there is no build step and no dependencies.
+DistroPicker is a quiz that recommends a Linux distro based on your hardware, GPU, and experience level — plus an install guide, a distro wiki, and a community leaderboard. It is a single static `index.html` (HTML, CSS, and vanilla JS); there is no build step and nothing to install. Sign-in, votes and comments load Supabase from a CDN, so they need a network connection; the rest works offline.
 
 ## Build and test
 
@@ -17,8 +17,10 @@ node --test tests/
 # Serve the site locally, then open http://localhost:8000
 python3 -m http.server
 
-# Syntax-check the inline script: pull it out of index.html into a file, then
-node --check script.js
+# Syntax-check: index.html has more than one inline <script>. Copy each one
+# into its own file and check every file
+node --check script1.js
+node --check script2.js
 ```
 
 The quiz, Explore, and Wiki can also just be checked by opening `index.html` in a browser. A local server (like the one above) is needed for passkey sign-in.
@@ -26,7 +28,7 @@ The quiz, Explore, and Wiki can also just be checked by opening `index.html` in 
 ## Branches
 
 - `dev` is the default branch. Branch from `dev` and open your PRs into `dev`.
-- `main` is prod: merging into it deploys the site. A release is a PR from `dev` into `main`. Don't open PRs into `main`.
+- `main` is prod: merging into it deploys the site. A release is a PR from `dev` into `main`. Don't open other PRs into `main`.
 
 ## Commits
 
