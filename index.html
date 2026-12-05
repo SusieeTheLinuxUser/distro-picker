@@ -1824,6 +1824,7 @@
         return;
       }
 
+      const voterId = currentUser.id;
       const prior = { votes: { ...votes }, lastVote };
       const votedAt = new Date().toISOString();
       const { error } = await supabaseClient.from('votes').upsert({
@@ -1838,7 +1839,8 @@
       }
 
       const reloaded = await loadVotes();
-      if (!reloaded) {
+      // Skip the fallback if the account changed while the reload was pending.
+      if (!reloaded && currentUser && currentUser.id === voterId) {
         const next = applyLocalVote(prior, distroName, votedAt);
         votes = next.votes;
         lastVote = next.lastVote;
@@ -2623,11 +2625,15 @@
         return;
       }
 
-      // The modal is rebuilt after a successful post, so keep anything typed while the request was in flight.
-      const leftover = input.value.trim() === text ? '' : input.value;
-      if (!document.getElementById('distroModal').classList.contains('active')) return;
+      // Clear the sent text now so another click can't resend it; keep anything typed while the request was in flight.
+      if (input.value.trim() === text) input.value = '';
+      const distroModal = document.getElementById('distroModal');
+      if (!distroModal.classList.contains('active')) return;
+      // Don't repaint a different distro the user opened while the post was in flight.
+      if (distroModal.querySelector('#distroModalTitle')?.textContent !== distroName) return;
       const rendered = await showDistroModal(distroName);
-      const draft = commentDraftToRestore(rendered === true, leftover);
+      // Read the old textarea after the wait so edits made during the comments read survive.
+      const draft = commentDraftToRestore(rendered === true, input.value);
       const again = document.getElementById('commentInput');
       if (again && draft) again.value = draft;
     }
