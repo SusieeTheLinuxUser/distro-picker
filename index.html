@@ -2606,36 +2606,39 @@
       if (!text || !currentUser) return;
 
       postingComment = true;
-      let error;
+      // Hold the lock through the refresh: the rebuilt textarea may still show the sent text.
       try {
-        ({ error } = await supabaseClient.from('comments').insert({
-          distro: distroName,
-          user_id: currentUser.id,
-          username: currentUser.username,
-          body: text
-        }));
-      } catch (e) {
-        error = e;
+        let error;
+        try {
+          ({ error } = await supabaseClient.from('comments').insert({
+            distro: distroName,
+            user_id: currentUser.id,
+            username: currentUser.username,
+            body: text
+          }));
+        } catch (e) {
+          error = e;
+        }
+
+        if (error) {
+          alert('Could not post comment, try again.');
+          return;
+        }
+
+        // Clear the sent text now so another click can't resend it; keep anything typed while the request was in flight.
+        if (input.value.trim() === text) input.value = '';
+        const distroModal = document.getElementById('distroModal');
+        if (!distroModal.classList.contains('active')) return;
+        // Don't repaint a different distro the user opened while the post was in flight.
+        if (distroModal.querySelector('#distroModalTitle')?.textContent !== distroName) return;
+        const rendered = await showDistroModal(distroName);
+        // Read the old textarea after the wait so edits made during the comments read survive.
+        const draft = commentDraftToRestore(rendered === true, input.value);
+        const again = document.getElementById('commentInput');
+        if (again && draft) again.value = draft;
       } finally {
         postingComment = false;
       }
-
-      if (error) {
-        alert('Could not post comment, try again.');
-        return;
-      }
-
-      // Clear the sent text now so another click can't resend it; keep anything typed while the request was in flight.
-      if (input.value.trim() === text) input.value = '';
-      const distroModal = document.getElementById('distroModal');
-      if (!distroModal.classList.contains('active')) return;
-      // Don't repaint a different distro the user opened while the post was in flight.
-      if (distroModal.querySelector('#distroModalTitle')?.textContent !== distroName) return;
-      const rendered = await showDistroModal(distroName);
-      // Read the old textarea after the wait so edits made during the comments read survive.
-      const draft = commentDraftToRestore(rendered === true, input.value);
-      const again = document.getElementById('commentInput');
-      if (again && draft) again.value = draft;
     }
 
     async function deleteComment(distroName, commentId) {
