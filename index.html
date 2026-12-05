@@ -2484,7 +2484,7 @@
     let distroModalRequest = 0;
     async function showDistroModal(distroName) {
       const distro = distros.find(d => d.name === distroName);
-      if (!distro) return;
+      if (!distro) return false;
       const requestId = ++distroModalRequest;
 
       const { data, error } = (await supabaseClient
@@ -2492,7 +2492,7 @@
         .select('*')
         .eq('distro', distroName)
         .order('created_at', { ascending: false })) ?? {};
-      if (requestId !== distroModalRequest) return;
+      if (requestId !== distroModalRequest) return false;
       if (error) console.error('DistroMatch: could not load comments', error);
       const distroComments = data || [];
 
@@ -2581,6 +2581,12 @@
       
       // Re-setup tooltips for the bootloader terms in the modal
       setupTooltips();
+      return true;
+    }
+
+    // Only the refresh that actually painted this dialog may put a draft back.
+    function commentDraftToRestore(refreshRendered, leftover) {
+      return refreshRendered ? leftover : '';
     }
 
     function closeModal() {
@@ -2620,9 +2626,10 @@
       // The modal is rebuilt after a successful post, so keep anything typed while the request was in flight.
       const leftover = input.value.trim() === text ? '' : input.value;
       if (!document.getElementById('distroModal').classList.contains('active')) return;
-      await showDistroModal(distroName);
+      const rendered = await showDistroModal(distroName);
+      const draft = commentDraftToRestore(rendered === true, leftover);
       const again = document.getElementById('commentInput');
-      if (again && leftover) again.value = leftover;
+      if (again && draft) again.value = draft;
     }
 
     async function deleteComment(distroName, commentId) {

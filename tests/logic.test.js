@@ -220,6 +220,16 @@ test('applyLocalVote moves a saved vote when the reload did not come back', () =
   assert.equal(again.lastVote.date, '2027-02-01T00:00:00Z');
 });
 
+const commentDraftToRestore = new Function(
+  sliceBetween('function commentDraftToRestore', 'async function submitComment') + '\nreturn commentDraftToRestore;'
+)();
+
+test('comment draft is restored only when that refresh rendered', () => {
+  assert.equal(commentDraftToRestore(true, 'still typing'), 'still typing');
+  assert.equal(commentDraftToRestore(false, 'still typing'), '');
+  assert.equal(commentDraftToRestore(true, ''), '');
+});
+
 test('leaderboardMedal skips distros with no votes', () => {
   assert.equal(leaderboardMedal(0, 0), '');
   assert.equal(leaderboardMedal(2, 0), '');
