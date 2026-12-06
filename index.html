@@ -1478,7 +1478,7 @@
         release: 'rolling',
         desktop: 'any',
         difficulty: 'intermediate',
-        description: 'Performance-optimized Arch with custom kernel. Multiple desktop options, gaming-focused. NVIDIA requires manual configuration.',
+        description: 'Performance-optimized Arch with custom kernel. Multiple desktop options, gaming-focused. NVIDIA drivers are detected and installed automatically.',
         tags: ['Performance', 'Gaming', 'Arch', 'Optimized'],
         useCase: ['gaming', 'daily'],
         website: 'https://cachyos.org/',
@@ -1529,14 +1529,14 @@
         release: 'stable',
         desktop: 'gnome',
         difficulty: 'some',
-        description: 'Immutable Ubuntu-based OS with on-demand mutability. Install packages from any distro with Apx.',
+        description: 'Immutable Debian-based OS with on-demand mutability. Install packages from any distro with Apx.',
         tags: ['Immutable', 'GNOME', 'Innovative', 'Multi-repo'],
         useCase: ['daily', 'development'],
         website: 'https://vanillaos.org/',
         gpuSupport: ['nvidia', 'amd', 'intel'],
         laptopFriendly: true,
         ramRecommended: '8gb',
-        bootloader: 'systemd-boot',
+        bootloader: 'GRUB',
         brandColor: '#f4a261'
       },
       {
@@ -1570,14 +1570,14 @@
         gpuSupport: ['nvidia', 'amd', 'intel'],
         laptopFriendly: true,
         ramRecommended: '8gb',
-        bootloader: 'GRUB',
+        bootloader: 'systemd-boot (UEFI) or GRUB (BIOS)',
         brandColor: '#5294e2'
       },
       {
         name: 'KDE neon',
         base: 'debian',
         immutable: false,
-        release: 'stable',
+        release: 'semi',
         desktop: 'kde',
         difficulty: 'some',
         description: 'Ubuntu LTS base with latest KDE Plasma. Official KDE project for bleeding-edge KDE experience.',
@@ -1604,7 +1604,7 @@
         gpuSupport: ['amd', 'intel'],
         laptopFriendly: false,
         ramRecommended: '4gb',
-        bootloader: 'rEFInd',
+        bootloader: 'GRUB or systemd-boot (choice during install)',
         brandColor: '#ab2b2b'
       },
       {
