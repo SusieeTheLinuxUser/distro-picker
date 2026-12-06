@@ -2,6 +2,13 @@
 
 Handoff notes for anyone (human or agent) working on this repo.
 
+## Branches (since 2026-11-28)
+
+- `dev` is the default branch. Branch from `origin/dev` and open PRs into `dev` (`gh pr create --base dev`).
+- `main` is prod: GitHub Pages builds distropicker.com from it, so a merge to `main` is a deploy. A release is a PR from `dev` into `main`, merged with a merge commit.
+- Both branches are protected by the ruleset "Protect dev and prod": no deletion, no force push, changes only through a PR. There is no CI.
+- Nothing else lives on GitHub: delete a feature branch once its PR is merged (`gh pr merge --delete-branch`). Never pass `--delete-branch` on a release PR (`dev` into prod): its head branch is `dev`.
+
 ## What it is
 
 DistroPicker: a quiz that recommends a Linux distro, plus Explore (distro cards), a Wiki of terms, an install guide and a community leaderboard with comments.
@@ -44,6 +51,7 @@ The main `<script>` near the bottom holds, in order:
 
 ## Testing locally
 
+- Tests: `node --test tests/*.test.js` (Node built-ins only). `tests/logic.test.js` slices code out of `index.html` by markers (`const wikiTerms`, `// Supabase`, `function restartQuiz`, `async function voteForDistro`, `// Form errors`, `// Close any open modal`), so keep those in place or update the test.
 - Quiz, Explore and Wiki: just open `index.html` in a browser.
 - With a server (needed for passkeys): `python3 -m http.server` (or `npx serve -l 8000`), then http://localhost:8000.
 - Syntax check: pull the inline script out and run `node --check` on it.
@@ -79,4 +87,12 @@ Change `answers` (values come from `quizQuestions` options). This relies on the 
 - Distro links rot: Fedora's atomic desktops moved to `fedoraproject.org/atomic-desktops/…`, and `regataos.com` was taken over by a spam site (real one is `regataos.com.br`). Re-check links with `curl -L` now and then.
 - Modal focus: `showModalEl` records the opener only when the modal is closed, so re-rendering an open modal (post/delete comment calls `showDistroModal` again) is safe. Don't remove that guard, or Esc sends focus to `<body>`.
 - Console logs still say "DistroMatch" (old name).
+- Votes: `loadVotes()` uses `votesLoadSeq` so only the newest read changes state (older ones return `null`); `voteForDistro` holds `voteInFlight` until its reload ends and applies the local fallback only when its reload returned `false`.
 - Avatar uploads allow only PNG, JPEG, WebP and GIF because SVG can run scripts on the storage domain; `openAuthModal` shows an alert and returns when `supabaseClient` is null. `canVote()` and the "next vote" message both use `nextVoteDateFrom()` so they agree at month end.
+- Accessibility hooks from round 4 (#23) — keep them working:
+    - The skip link jumps to `#main-content`.
+    - `#quizAnnouncer` (aria-live) is filled by `showResults`.
+    - `authAlert`/`profileAlert` (role="alert") are filled by `announceAuthError`/`announceProfileError` and cleared when the dialog opens or switches mode.
+    - The progressbar's `aria-valuenow`/`aria-valuetext` are set in `renderQuestion` and `showResults`.
+    - Vote buttons carry `aria-label="Vote for <name>"`.
+- Tab focus trap (round 5): the global keydown handler keeps Tab inside the topmost open dialog, wrapping at the first/last focusable element via the pure `wrapFocusIndex()` (node-tested). Escape still closes dialogs, and the focus-return guard in `showModalEl`/`hideModalEl` stays untouched.

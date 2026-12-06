@@ -624,6 +624,7 @@
     .comment-text {
       color: var(--text-secondary);
       line-height: 1.6;
+      white-space: pre-wrap;
     }
 
     .comment-form {
@@ -657,7 +658,7 @@
       padding: 1.5rem;
       max-width: 350px;
       box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
-      z-index: 1000;
+      z-index: 3000;
       display: none;
       animation: tooltipFade 0.3s ease-out;
     }
@@ -683,33 +684,6 @@
       color: var(--text-secondary);
       font-size: 0.95rem;
       line-height: 1.6;
-    }
-
-    /* Auth */
-    .auth-section {
-      text-align: center;
-      padding: 3rem;
-    }
-
-    .google-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 1rem;
-      background: white;
-      color: #333;
-      padding: 1rem 2rem;
-      border-radius: 8px;
-      border: none;
-      font-size: 1rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.3s ease;
-      font-family: 'Outfit', sans-serif;
-    }
-
-    .google-btn:hover {
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-      transform: translateY(-2px);
     }
 
     .user-info {
@@ -763,7 +737,7 @@
 
     .modal.active {
       display: flex;
-      align-items: center;
+      align-items: safe center;
       justify-content: center;
       padding: 2rem;
     }
@@ -1015,7 +989,11 @@
       bgm.volume = 0.4;
       muteBtn.addEventListener('click', () => {
         bgm.muted = !bgm.muted;
-        if (!bgm.muted) bgm.play();
+        if (!bgm.muted) bgm.play().catch(() => {
+          bgm.muted = true;
+          muteBtn.textContent = '🔇';
+          muteBtn.setAttribute('aria-pressed', 'false');
+        });
         muteBtn.textContent = bgm.muted ? '🔇' : '🔊';
         muteBtn.setAttribute('aria-pressed', bgm.muted ? 'false' : 'true');
       });
@@ -1713,6 +1691,53 @@
     let currentUser = null;
     let votes = {};
     let lastVote = null;
+    // False until a votes read succeeds. A failed read must not look like "no votes".
+    let votesLoaded = false;
+    // Only the newest votes read may change state; older reads that finish late are dropped.
+    let votesLoadSeq = 0;
+    let voteInFlight = false;
+
+    // One current vote per user: a later voted_at replaces an older row for that user.
+    function applyVotesSnapshot(rows, userId) {
+      const time = (value) => {
+        const t = new Date(value).getTime();
+        return Number.isFinite(t) ? t : -Infinity;
+      };
+      const latestByUser = new Map();
+      for (const row of rows || []) {
+        if (!row || !row.user_id || typeof row.distro !== 'string' || !row.distro) continue;
+        const prev = latestByUser.get(row.user_id);
+        if (!prev || time(row.voted_at) > time(prev.voted_at)) latestByUser.set(row.user_id, row);
+      }
+      const counts = {};
+      let mine = null;
+      for (const row of latestByUser.values()) {
+        counts[row.distro] = (counts[row.distro] || 0) + 1;
+        if (userId && row.user_id === userId) mine = { distro: row.distro, date: row.voted_at };
+      }
+      return { votes: counts, lastVote: mine };
+    }
+
+    // Optimistic tally used when the vote was saved but the reload failed.
+    function applyLocalVote(state, distroName, votedAt) {
+      const counts = { ...state.votes };
+      const prev = state.lastVote;
+      if (prev && prev.distro !== distroName) {
+        counts[prev.distro] = Math.max(0, (counts[prev.distro] || 0) - 1);
+      }
+      if (!prev || prev.distro !== distroName) {
+        counts[distroName] = (counts[distroName] || 0) + 1;
+      }
+      return { votes: counts, lastVote: { distro: distroName, date: votedAt } };
+    }
+
+    function leaderboardMedal(index, voteCount) {
+      if (!voteCount) return '';
+      if (index === 0) return '🥇';
+      if (index === 1) return '🥈';
+      if (index === 2) return '🥉';
+      return '';
+    }
 
     // Initialize
     document.addEventListener('DOMContentLoaded', async () => {
@@ -1742,22 +1767,40 @@
     });
 
     // Leaderboard
+    // Returns false when the read failed, null when a newer read started meanwhile.
     async function loadVotes() {
-      const { data } = (await supabaseClient?.from('votes').select('*')) ?? {};
-      votes = {};
-      lastVote = null;
-      (data || []).forEach(row => {
-        votes[row.distro] = (votes[row.distro] || 0) + 1;
-        if (currentUser && row.user_id === currentUser.id) {
-          lastVote = { distro: row.distro, date: row.voted_at };
+      const seq = ++votesLoadSeq;
+      if (!supabaseClient) {
+        votes = {};
+        lastVote = null;
+        votesLoaded = true;
+        return true;
+      }
+      try {
+        const { data, error } = await supabaseClient.from('votes').select('*');
+        if (seq !== votesLoadSeq) return null;
+        if (error) {
+          console.error('DistroMatch: could not load votes', error);
+          votesLoaded = false;
+          return false;
         }
-      });
+        const snapshot = applyVotesSnapshot(data, currentUser && currentUser.id);
+        votes = snapshot.votes;
+        lastVote = snapshot.lastVote;
+        votesLoaded = true;
+        return true;
+      } catch (error) {
+        if (seq !== votesLoadSeq) return null;
+        console.error('DistroMatch: could not load votes', error);
+        votesLoaded = false;
+        return false;
+      }
     }
 
     function canVote() {
-      if (!currentUser) return false;
+      if (!currentUser || !votesLoaded) return false;
       if (!lastVote) return true;
-      
+
       return new Date() >= nextVoteDateFrom(lastVote.date);
     }
 
@@ -1776,27 +1819,50 @@
         return;
       }
 
+      if (!votesLoaded) {
+        alert('Could not load your vote status. Refresh and try again.');
+        return;
+      }
+
       if (!canVote()) {
         const nextVoteDate = nextVoteDateFrom(lastVote.date);
         alert(`You can vote again on ${nextVoteDate.toLocaleDateString()}. Your current vote is for ${lastVote.distro}.`);
         return;
       }
 
-      const { error } = await supabaseClient.from('votes').upsert({
-        user_id: currentUser.id,
-        distro: distroName,
-        voted_at: new Date().toISOString()
-      });
+      // One vote at a time, so a second click can't pass canVote() before the first reload lands.
+      if (voteInFlight) return;
+      voteInFlight = true;
+      try {
+        const voterId = currentUser.id;
+        const prior = { votes: { ...votes }, lastVote };
+        const votedAt = new Date().toISOString();
+        const { error } = await supabaseClient.from('votes').upsert({
+          user_id: currentUser.id,
+          distro: distroName,
+          voted_at: votedAt
+        });
 
-      if (error) {
-        alert('Something went wrong casting your vote, try again.');
-        return;
+        if (error) {
+          alert('Something went wrong casting your vote, try again.');
+          return;
+        }
+
+        const reloaded = await loadVotes();
+        // false means this was still the newest read (null = a newer read took over, e.g. a re-login).
+        // Also skip the fallback if the account changed while the reload was pending.
+        if (reloaded === false && currentUser && currentUser.id === voterId) {
+          const next = applyLocalVote(prior, distroName, votedAt);
+          votes = next.votes;
+          lastVote = next.lastVote;
+          votesLoaded = true;
+        }
+        renderLeaderboard();
+
+        alert(`✅ Voted for ${distroName}! You can change your vote in 6 months.`);
+      } finally {
+        voteInFlight = false;
       }
-
-      await loadVotes();
-      renderLeaderboard();
-
-      alert(`✅ Voted for ${distroName}! You can change your vote in 6 months.`);
     }
 
     function renderLeaderboard() {
@@ -1812,7 +1878,14 @@
       let html = '';
       
       // User voting status
-      if (currentUser) {
+      if (!votesLoaded) {
+        html += `
+          <div style="background: var(--bg-card); border: 2px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; max-width: 600px; margin-left: auto; margin-right: auto;">
+            <p style="color: var(--text-secondary); text-align: center;">Couldn't load votes right now.</p>
+          </div>
+        `;
+      }
+      if (currentUser && votesLoaded) {
         if (userHasVoted && !userCanVote) {
           const nextVoteDate = nextVoteDateFrom(lastVote.date);
           html += `
@@ -1833,7 +1906,7 @@
             </div>
           `;
         }
-      } else {
+      } else if (!currentUser) {
         html += `
           <div style="background: var(--bg-card); border: 2px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; max-width: 600px; margin-left: auto; margin-right: auto;">
             <p style="color: var(--text-secondary); text-align: center;">
@@ -1851,7 +1924,7 @@
             <div style="display: grid; gap: 1rem;">
               ${sortedDistros.map((distro, index) => {
                 const percentage = totalVotes > 0 ? (distro.votes / totalVotes * 100).toFixed(1) : 0;
-                const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : '';
+                const medal = leaderboardMedal(index, distro.votes);
                 
                 return `
                   <div style="background: var(--bg-secondary); border-radius: 12px; padding: 1.5rem; border-left: 4px solid ${distro.color}; position: relative; overflow: hidden;">
@@ -1944,7 +2017,7 @@
         
         // Restore previous answer
         if (answers[question.id]) {
-          selectOption(answers[question.id], false);
+          selectOption(answers[question.id]);
         }
 
         if (focusQuestion) document.getElementById('currentQuestionTitle').focus();
@@ -1957,7 +2030,7 @@
       }
     }
 
-    function selectOption(value, advance = true) {
+    function selectOption(value) {
       const question = quizQuestions[currentQuestion];
       answers[question.id] = value;
 
@@ -2350,6 +2423,8 @@
     // Tooltips
     function setupTooltips() {
       document.querySelectorAll('.wiki-term').forEach(term => {
+        if (term.dataset.tooltipReady) return;
+        term.dataset.tooltipReady = '1';
         // While any term has focus, the tooltip belongs to it; hover doesn't change or hide it
         const termFocused = () => document.activeElement?.classList.contains('wiki-term');
         term.addEventListener('mouseenter', (e) => { if (!termFocused()) showTooltip(e, term.dataset.term); });
@@ -2395,14 +2470,21 @@
     // An open modal takes keyboard focus and makes the page behind it unreachable (inert);
     // closing it hands focus back to whatever opened it.
     const modalOpeners = [];
+    // The tooltip lives outside the dialog. Leaving it inert hides bootloader definitions from assistive tech.
+    function setBackgroundInert(activeModal) {
+      for (const el of document.body.children) {
+        el.inert = !!activeModal && el !== activeModal && el.id !== 'tooltip';
+      }
+    }
     function showModalEl(id) {
       const modal = document.getElementById(id);
       // Re-rendering an already-open modal destroys the focused control; don't record <body> as a second opener.
       if (!modal.classList.contains('active')) modalOpeners.push(document.activeElement);
       modal.classList.add('active');
-      for (const el of document.body.children) el.inert = el !== modal;
+      setBackgroundInert(modal);
+      // Don't focus an outbound link: Enter would leave the site. The title is the logged-out fallback.
       const initialFocus = modal.querySelector('input:not([type="hidden"]), textarea, select')
-        || modal.querySelector('button:not(.modal-close), a[href]')
+        || modal.querySelector('#distroModalTitle')
         || modal.querySelector('.modal-close');
       initialFocus?.focus();
     }
@@ -2411,19 +2493,23 @@
       if (!modal.classList.contains('active')) return;
       modal.classList.remove('active');
       const top = Array.from(document.querySelectorAll('.modal.active')).at(-1);
-      for (const el of document.body.children) el.inert = !!top && el !== top;
+      setBackgroundInert(top || null);
       modalOpeners.pop()?.focus();
     }
 
+    let distroModalRequest = 0;
     async function showDistroModal(distroName) {
       const distro = distros.find(d => d.name === distroName);
-      if (!distro) return;
+      if (!distro) return false;
+      const requestId = ++distroModalRequest;
 
-      const { data } = (await supabaseClient
+      const { data, error } = (await supabaseClient
         ?.from('comments')
         .select('*')
         .eq('distro', distroName)
         .order('created_at', { ascending: false })) ?? {};
+      if (requestId !== distroModalRequest) return false;
+      if (error) console.error('DistroMatch: could not load comments', error);
       const distroComments = data || [];
 
       // Add wiki tooltips to bootloader text
@@ -2435,7 +2521,7 @@
         .replace(/rEFInd/g, '<span class="wiki-term" data-term="refind">rEFInd</span>');
 
       const html = `
-        <h2 id="distroModalTitle" style="color: var(--accent-primary); margin-bottom: 1rem;">${distro.name}</h2>
+        <h2 id="distroModalTitle" tabindex="-1" style="color: var(--accent-primary); margin-bottom: 1rem;">${distro.name}</h2>
         <p style="color: var(--text-secondary); margin-bottom: 2rem; font-size: 1.1rem;">${distro.description}</p>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
@@ -2487,7 +2573,7 @@
 
           <div style="margin-top: 2rem;">
             ${distroComments.length === 0 ? `
-              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">No comments yet. Be the first!</p>
+              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">${error ? "Couldn't load comments right now." : 'No comments yet. Be the first!'}</p>
             ` : distroComments.map(comment => {
               const canDelete = currentUser && currentUser.id === comment.user_id;
               return `
@@ -2511,9 +2597,16 @@
       
       // Re-setup tooltips for the bootloader terms in the modal
       setupTooltips();
+      return true;
+    }
+
+    // Only the refresh that actually painted this dialog may put a draft back.
+    function commentDraftToRestore(refreshRendered, leftover) {
+      return refreshRendered ? leftover : '';
     }
 
     function closeModal() {
+      distroModalRequest++;
       hideModalEl('distroModal');
     }
 
@@ -2527,27 +2620,39 @@
       if (!text || !currentUser) return;
 
       postingComment = true;
-      let error;
+      // Hold the lock through the refresh: the rebuilt textarea may still show the sent text.
       try {
-        ({ error } = await supabaseClient.from('comments').insert({
-          distro: distroName,
-          user_id: currentUser.id,
-          username: currentUser.username,
-          body: text
-        }));
-      } catch (e) {
-        error = e;
+        let error;
+        try {
+          ({ error } = await supabaseClient.from('comments').insert({
+            distro: distroName,
+            user_id: currentUser.id,
+            username: currentUser.username,
+            body: text
+          }));
+        } catch (e) {
+          error = e;
+        }
+
+        if (error) {
+          alert('Could not post comment, try again.');
+          return;
+        }
+
+        // Clear the sent text now so another click can't resend it; keep anything typed while the request was in flight.
+        if (input.value.trim() === text) input.value = '';
+        const distroModal = document.getElementById('distroModal');
+        if (!distroModal.classList.contains('active')) return;
+        // Don't repaint a different distro the user opened while the post was in flight.
+        if (distroModal.querySelector('#distroModalTitle')?.textContent !== distroName) return;
+        const rendered = await showDistroModal(distroName);
+        // Read the old textarea after the wait so edits made during the comments read survive.
+        const draft = commentDraftToRestore(rendered === true, input.value);
+        const again = document.getElementById('commentInput');
+        if (again && draft) again.value = draft;
       } finally {
         postingComment = false;
       }
-
-      if (error) {
-        alert('Could not post comment, try again.');
-        return;
-      }
-
-      if (input.value.trim() === text) input.value = '';
-      await showDistroModal(distroName);
     }
 
     async function deleteComment(distroName, commentId) {
@@ -2590,7 +2695,8 @@
     }
 
     async function loadProfile(userId) {
-      const { data } = await supabaseClient.from('profiles').select('username, avatar_url').eq('id', userId).single();
+      const { data, error } = await supabaseClient.from('profiles').select('username, avatar_url').eq('id', userId).single();
+      if (error) console.error('DistroMatch: could not load profile', error);
       if (data) {
         currentUser = { id: userId, username: data.username, avatar_url: data.avatar_url };
       }
@@ -2750,17 +2856,25 @@
 
       await supabaseClient.auth.signOut();
       currentUser = null;
+      lastVote = null;
       closeProfileModal();
       renderAuth();
       await loadVotes();
       renderLeaderboard();
     }
 
+    let authBusy = false;
     async function handleAuthSubmit() {
-      if (authMode === 'login') {
-        await handleLogin();
-      } else {
-        await handleSignup();
+      if (authBusy) return;
+      authBusy = true;
+      try {
+        if (authMode === 'login') {
+          await handleLogin();
+        } else {
+          await handleSignup();
+        }
+      } finally {
+        authBusy = false;
       }
     }
 
@@ -2805,7 +2919,11 @@
         return;
       }
 
-      const { data: profile } = await supabaseClient.from('profiles').select('id').ilike('username', escapeLike(username)).maybeSingle();
+      const { data: profile, error: lookupError } = await supabaseClient.from('profiles').select('id').ilike('username', escapeLike(username)).maybeSingle();
+      if (lookupError) {
+        announceAuthError('Could not reach the server. Please try again.');
+        return;
+      }
       if (!profile) {
         announceAuthError('Wrong username or password.');
         return;
@@ -2859,6 +2977,7 @@
     async function logout() {
       await supabaseClient.auth.signOut();
       currentUser = null;
+      lastVote = null;
       renderAuth();
       await loadVotes();
       renderLeaderboard();
@@ -2915,8 +3034,32 @@
       e.target.click();
     });
 
-    // Close any open modal with Escape
+    // Pure wrap-around math for the Tab trap below: the next index cycling
+    // forward, or backwards when shift is true. Returns -1 when there is nothing to cycle.
+    function wrapFocusIndex(count, index, shift) {
+      if (count <= 0) return -1;
+      return (index + (shift ? -1 : 1) + count) % count;
+    }
+
+    // Close any open modal with Escape; keep Tab cycling inside the topmost open modal
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        const modal = Array.from(document.querySelectorAll('.modal.active')).at(-1);
+        if (!modal) return;
+        const content = modal.querySelector('.modal-content');
+        if (!content) return;
+        const focusables = Array.from(content.querySelectorAll(
+          'a[href], button, input, textarea, select, [tabindex]:not([tabindex="-1"])'
+        )).filter(el => !el.disabled && el.getClientRects().length > 0);
+        if (!focusables.length) return;
+        const current = focusables.indexOf(document.activeElement);
+        const next = current < 0
+          ? (e.shiftKey ? focusables.length - 1 : 0)
+          : wrapFocusIndex(focusables.length, current, e.shiftKey);
+        e.preventDefault();
+        focusables[next].focus();
+        return;
+      }
       if (e.key !== 'Escape') return;
       const topmostModal = Array.from(document.querySelectorAll('.modal.active')).at(-1);
       if (topmostModal?.id === 'distroModal') closeModal();
