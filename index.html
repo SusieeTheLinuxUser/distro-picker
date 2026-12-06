@@ -12,8 +12,15 @@
   <meta property="og:title" content="DistroPicker – Find Your Perfect Linux Distro">
   <meta property="og:description" content="Take the quiz and get a personalized Linux distro match.">
   <meta property="og:url" content="https://distropicker.com/">
+  <meta property="og:site_name" content="DistroPicker">
   <meta property="og:image" content="https://distropicker.com/preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="DistroPicker – find your perfect Linux distro with a 9-question quiz">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="DistroPicker – Find Your Perfect Linux Distro">
+  <meta name="twitter:description" content="Take the quiz and get a personalized Linux distro match.">
+  <meta name="twitter:image" content="https://distropicker.com/preview.png">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -544,6 +551,74 @@
       font-size: 0.9rem;
     }
 
+    /* Share & compare */
+    .compare-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1rem 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    .compare-bar span {
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+    }
+
+    .compare-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 1rem;
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .compare-toggle input {
+      accent-color: var(--accent-primary);
+      width: 1.1rem;
+      height: 1.1rem;
+      cursor: pointer;
+    }
+
+    .compare-table-wrap {
+      overflow-x: auto;
+    }
+
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .compare-table th,
+    .compare-table td {
+      text-align: left;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--border-color);
+      color: var(--text-primary);
+      vertical-align: top;
+    }
+
+    .compare-table thead th {
+      color: var(--accent-secondary);
+      font-size: 1.1rem;
+      border-bottom: 2px solid var(--accent-primary);
+      white-space: nowrap;
+    }
+
+    .compare-table tbody th {
+      color: var(--text-secondary);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
     /* Wiki/Comments Section */
     .distro-grid {
       display: grid;
@@ -1008,6 +1083,15 @@
     <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="distroModalTitle">
       <button class="modal-close" aria-label="Close distro details" onclick="closeModal()">&times;</button>
       <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <!-- Modal for side-by-side distro comparison -->
+  <div class="modal" id="compareModal">
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="compareModalTitle" style="max-width: 900px;">
+      <button class="modal-close" aria-label="Close comparison" onclick="closeCompareModal()">&times;</button>
+      <h2 id="compareModalTitle" style="color: var(--accent-primary); margin-bottom: 1.5rem;">Compare Distros</h2>
+      <div id="compareModalContent"></div>
     </div>
   </div>
 
@@ -1688,6 +1772,10 @@
     // State
     let currentQuestion = 0;
     let answers = {};
+    // Set when the page was opened from a share link without valid answers: show this distro's result.
+    let sharedResultName = null;
+    // The distro currently shown on the results page (used to build the share link).
+    let lastResultName = null;
     let currentUser = null;
     let votes = {};
     let lastVote = null;
@@ -1746,6 +1834,8 @@
         console.log('Total distros:', distros.length);
         console.log('Total questions:', quizQuestions.length);
 
+        // A share link (#r=<slug>&a=<answers>) jumps straight to the results page.
+        applyShareHash();
         renderQuestion();
         renderExplore();
         renderWiki();
@@ -1758,6 +1848,11 @@
           console.warn('Online features unavailable:', error);
         }
         renderLeaderboard();
+
+        // Pasting/changing a share link while the page is open re-applies it.
+        window.addEventListener('hashchange', () => {
+          if (applyShareHash()) renderQuestion(true);
+        });
 
         console.log('DistroMatch initialized successfully!');
       } catch (error) {
@@ -1964,14 +2059,7 @@
     // Navigation
     function setupNavigation() {
       document.querySelectorAll('.nav-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const section = btn.dataset.section;
-          document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
-          document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-          document.getElementById(section).classList.add('active');
-          btn.classList.add('active');
-          window.scrollTo(0, 0);
-        });
+        btn.addEventListener('click', () => activateSection(btn.dataset.section));
       });
     }
 
@@ -2061,7 +2149,9 @@
     }
 
     function showResults() {
-      const recommended = calculateRecommendation();
+      // A share link without valid answers pins the result to that distro; otherwise recompute from the answers.
+      const recommended = (sharedResultName && distros.find(d => d.name === sharedResultName)) || calculateRecommendation();
+      lastResultName = recommended.name;
       const alternatives = calculateAlternatives(recommended);
       const gpu = answers[3];
       
@@ -2126,6 +2216,11 @@
               ${recommended.tags.map(tag => `<span class="tag" style="background: ${brandColor}25; color: var(--text-primary);">${tag}</span>`).join('')}
             </div>
 
+            <label class="compare-toggle">
+              <input type="checkbox" class="compare-checkbox" value="${escapeHtml(recommended.name)}" onchange="onCompareToggle(this)">
+              Compare this distro
+            </label>
+
             ${nvidiaWarning}
 
             <!-- Why This Distro Section -->
@@ -2138,9 +2233,15 @@
 
             <div style="margin-top: 2rem;">
               <a href="${recommended.website}" target="_blank" class="btn btn-primary" style="background: linear-gradient(135deg, ${brandColor}, ${brandColor}dd);">Visit Website →</a>
+              <button class="btn btn-secondary" id="shareBtn" onclick="shareResult(this)" style="margin-left: 1rem;">Copy Share Link</button>
               <button class="btn btn-secondary" onclick="restartQuiz()" style="margin-left: 1rem;">Start Over</button>
             </div>
           </div>
+        </div>
+
+        <div class="compare-bar">
+          <span id="compareHint">Tick 2–3 distros to compare them side by side.</span>
+          <button class="btn btn-secondary" id="compareBtn" onclick="showCompareModal()" disabled>Compare Selected</button>
         </div>
 
         ${alternatives.length ? `
@@ -2154,6 +2255,10 @@
                 <div style="margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
                   ${distro.tags.slice(0, 3).map(tag => `<span class="tag" style="background: ${distro.brandColor || '#00d4ff'}25; color: var(--text-primary);">${tag}</span>`).join('')}
                 </div>
+                <label class="compare-toggle" onclick="event.stopPropagation()">
+                  <input type="checkbox" class="compare-checkbox" value="${escapeHtml(distro.name)}" onchange="onCompareToggle(this)">
+                  Compare
+                </label>
               </div>
             `).join('')}
           </div>
@@ -2385,9 +2490,224 @@
     }
 
     function restartQuiz() {
+      sharedResultName = null;
+      // Drop the share hash so a refresh starts a fresh quiz instead of the shared result.
+      if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search);
       currentQuestion = 0;
       answers = {};
       renderQuestion(true);
+    }
+
+    // Share links & compare — pure helpers (node-tested in tests/share-compare.test.js).
+    // Hash format: #r=<distro-slug>&a=<one base-36 char per quiz question, '-' = unanswered>.
+    // Nothing read from the URL is ever used unless it passes the whitelists below.
+    function distroSlug(name) {
+      return String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    }
+
+    function distroFromSlug(slug) {
+      if (typeof slug !== 'string' || !/^[a-z0-9-]+$/.test(slug)) return null;
+      return distros.find(d => distroSlug(d.name) === slug) || null;
+    }
+
+    function encodeAnswers(ans) {
+      return quizQuestions.map(q => {
+        const idx = q.options.findIndex(o => o.value === ans[q.id]);
+        return idx === -1 ? '-' : idx.toString(36);
+      }).join('');
+    }
+
+    // Null when the string is not exactly one valid option-index char per question.
+    function decodeAnswers(compact) {
+      if (typeof compact !== 'string' || compact.length !== quizQuestions.length) return null;
+      const decoded = {};
+      for (let i = 0; i < compact.length; i++) {
+        const ch = compact[i];
+        if (ch === '-') continue;
+        if (!/[0-9a-z]/.test(ch)) return null;
+        const idx = parseInt(ch, 36);
+        const q = quizQuestions[i];
+        if (!q || idx >= q.options.length || idx.toString(36) !== ch) return null;
+        decoded[q.id] = q.options[idx].value;
+      }
+      return decoded;
+    }
+
+    function buildShareHash(ans, distroName) {
+      const parts = [];
+      const slug = distroSlug(distroName);
+      if (slug) parts.push('r=' + encodeURIComponent(slug));
+      const compact = encodeAnswers(ans || {});
+      if (compact && compact !== '-'.repeat(quizQuestions.length)) parts.push('a=' + compact);
+      return '#' + parts.join('&');
+    }
+
+    // Returns { distroName, answers } with either field null, or null when the hash carries no usable data.
+    function parseShareHash(hash) {
+      if (typeof hash !== 'string' || !hash.startsWith('#') || hash.length < 2) return null;
+      let params;
+      try {
+        params = new URLSearchParams(hash.slice(1));
+      } catch (error) {
+        return null;
+      }
+      const distro = distroFromSlug(params.get('r') || '');
+      const decoded = decodeAnswers(params.get('a') || '');
+      const hasAnswers = !!decoded && Object.keys(decoded).length > 0;
+      if (!distro && !hasAnswers) return null;
+      return { distroName: distro ? distro.name : null, answers: hasAnswers ? decoded : null };
+    }
+
+    // Base for the copied share link: the current page on HTTP(S), the public site elsewhere
+    // (file: pages have origin "null", which would produce an unusable "null/..." URL).
+    function shareUrlBase(protocol, origin, pathname) {
+      return /^https?:$/.test(String(protocol)) ? origin + pathname : 'https://distropicker.com/';
+    }
+
+    // Fields shown side by side in the compare table.
+    const compareFields = [
+      { key: 'base', label: 'Base', format: v => capitalizeFirst(v) },
+      { key: 'release', label: 'Release', format: v => capitalizeFirst(v) },
+      { key: 'desktop', label: 'Desktop', format: v => capitalizeFirst(v) },
+      { key: 'difficulty', label: 'Difficulty', format: v => capitalizeFirst(v) },
+      { key: 'bootloader', label: 'Bootloader', format: v => v },
+      { key: 'gpuSupport', label: 'GPU support', format: v => v.map(capitalizeFirst).join(', ') },
+      { key: 'ramRecommended', label: 'RAM recommended', format: v => v.toUpperCase() }
+    ];
+
+    // One row per compare field; unknown distro names are dropped, so only whitelisted names can appear.
+    function compareRows(names) {
+      const selected = (names || []).map(n => distros.find(d => d.name === n)).filter(Boolean);
+      return compareFields.map(f => ({
+        label: f.label,
+        values: selected.map(d => f.format(d[f.key]))
+      }));
+    }
+
+    // Share & compare UI (DOM wiring)
+    function applyShareHash() {
+      const shared = parseShareHash(window.location.hash);
+      if (!shared) return false;
+      if (shared.answers) {
+        // Valid answers win: recompute so the scores match what the sharer saw.
+        answers = shared.answers;
+        sharedResultName = null;
+      } else if (shared.distroName) {
+        // Distro-only link: drop any previous answers so they can neither override
+        // the pinned distro here nor leak into a copied share link.
+        answers = {};
+        sharedResultName = shared.distroName;
+      }
+      currentQuestion = quizQuestions.length; // renderQuestion() then calls showResults()
+      activateSection('quiz');
+      return true;
+    }
+
+    // Section switching shared by the nav buttons and the share-hash handler.
+    function activateSection(section) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(section).classList.add('active');
+      const btn = document.querySelector(`.nav-btn[data-section="${section}"]`);
+      if (btn) btn.classList.add('active');
+      window.scrollTo(0, 0);
+    }
+
+    function shareResult(btn) {
+      const url = shareUrlBase(window.location.protocol, window.location.origin, window.location.pathname) + buildShareHash(answers, lastResultName);
+      const report = (ok) => {
+        const announcer = document.getElementById('quizAnnouncer');
+        if (btn) {
+          btn.textContent = ok ? 'Copied!' : 'Copy failed';
+          setTimeout(() => { btn.textContent = 'Copy Share Link'; }, 2000);
+        }
+        if (announcer) announcer.textContent = ok ? 'Result link copied to clipboard.' : 'Could not copy the link automatically.';
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => report(true), () => fallbackCopyText(url, report));
+      } else {
+        fallbackCopyText(url, report);
+      }
+    }
+
+    function fallbackCopyText(text, report) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (error) {
+        ok = false;
+      }
+      ta.remove();
+      if (!ok) window.prompt('Copy your result link:', text);
+      report(ok);
+    }
+
+    function onCompareToggle(checkbox) {
+      const checked = document.querySelectorAll('.compare-checkbox:checked');
+      if (checkbox.checked && checked.length > 3) {
+        checkbox.checked = false;
+        const announcer = document.getElementById('quizAnnouncer');
+        if (announcer) announcer.textContent = 'You can compare at most 3 distros at once.';
+      }
+      updateCompareButton();
+    }
+
+    function updateCompareButton() {
+      const count = document.querySelectorAll('.compare-checkbox:checked').length;
+      const btn = document.getElementById('compareBtn');
+      const hint = document.getElementById('compareHint');
+      if (btn) {
+        btn.disabled = count < 2 || count > 3;
+        btn.textContent = count >= 2 ? `Compare ${count} Selected` : 'Compare Selected';
+      }
+      if (hint) {
+        hint.textContent = count > 3
+          ? 'At most 3 distros can be compared at once.'
+          : count >= 2
+            ? `${count} distros selected — ready to compare.`
+            : 'Tick 2–3 distros to compare them side by side.';
+      }
+    }
+
+    function showCompareModal() {
+      const names = Array.from(document.querySelectorAll('.compare-checkbox:checked')).map(cb => cb.value);
+      const rows = compareRows(names);
+      if (!rows.length || !rows[0].values.length) return;
+      const colors = names.map(n => (distros.find(d => d.name === n) || {}).brandColor || '#00d4ff');
+      const html = `
+        <div class="compare-table-wrap">
+          <table class="compare-table">
+            <caption class="visually-hidden">Side-by-side comparison of the selected distros</caption>
+            <thead>
+              <tr>
+                <th scope="col"> </th>
+                ${names.map((n, i) => `<th scope="col" style="border-top: 3px solid ${colors[i]};">${escapeHtml(n)}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(row => `
+                <tr>
+                  <th scope="row">${escapeHtml(row.label)}</th>
+                  ${row.values.map(v => `<td>${escapeHtml(v)}</td>`).join('')}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+      document.getElementById('compareModalContent').innerHTML = html;
+      showModalEl('compareModal');
+    }
+
+    function closeCompareModal() {
+      hideModalEl('compareModal');
     }
 
     // Explore
@@ -3025,6 +3345,11 @@
         closeProfileModal();
       }
     });
+    document.getElementById('compareModal').addEventListener('click', (e) => {
+      if (e.target.id === 'compareModal') {
+        closeCompareModal();
+      }
+    });
 
     // Div buttons (quiz options, distro cards) need manual Enter/Space activation
     document.addEventListener('keydown', (e) => {
@@ -3065,6 +3390,7 @@
       if (topmostModal?.id === 'distroModal') closeModal();
       else if (topmostModal?.id === 'authModal') closeAuthModal();
       else if (topmostModal?.id === 'profileModal') closeProfileModal();
+      else if (topmostModal?.id === 'compareModal') closeCompareModal();
     });
   </script>
 </body>
