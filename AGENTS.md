@@ -34,8 +34,9 @@ The main `<script>` near the bottom holds, in order:
 - `wikiTerms` — Wiki entries and tooltip text.
 - `quizQuestions` — 9 questions, `id` 1–9. Answers are stored as `answers[id] = value`.
 - `distros` — the distro data (27 entries). Each has `base`, `immutable`, `release`, `desktop`, `difficulty`, `useCase`, `gpuSupport`, `laptopFriendly`, `ramRecommended`, `bootloader`, `brandColor`, etc.
-- `supabaseClient` — Supabase client (publishable key, meant to be public).
-- Startup in the `DOMContentLoaded` handler.
+- `supabaseClient` — Supabase client (publishable key, meant to be public). The CDN `<script>` is `defer`red, so the client is created in the `DOMContentLoaded` handler (deferred scripts run before that event); it stays `null` when the CDN is blocked. `supabaseInitSettled` is false until that handler has attempted creation; a distro modal rendered while the client is null shows "Loading comments…" (`distroModalCommentsSkipped`) and the startup handler refreshes an open modal once init settles when its comments query was skipped or it was rendered for a different user than the restored session (`distroModalRenderedUserId`), preserving any comment draft across the repaint like `submitComment()` does. Share hashes with valid answers recompute the result, and the OG/Twitter meta then names that recomputed distro, not the `r` slug.
+- Startup: the main script sits at the end of `<body>`, so the offline sections (share hash, quiz, Explore, Wiki, nav, tooltips) render immediately at parse time — do not move them back into the `DOMContentLoaded` handler, the deferred Supabase script would delay first paint. Auth/votes/leaderboard init in the `DOMContentLoaded` handler.
+- The signed-out Log In / Sign Up buttons are static HTML in `#authContainer` (identical to what `renderAuth()` renders when logged out) so first paint already has the final nav height; `renderAuth()` re-renders the container after the session check.
 - Quiz: `renderQuestion`, `selectOption`, `showResults`, `generateExplanation`.
 - Share links & compare (`// Share links & compare` … `// Share & compare UI`): `buildShareHash`/`parseShareHash` encode a result as `#r=<distro-slug>&a=<one base-36 option-index char per question, '-' = unanswered>`. On load, `applyShareHash()` validates the hash (slug whitelist against `distros`, answers against `quizQuestions` options — never injected as HTML), recomputes the result from valid answers, or falls back to showing just the `r` distro. The results page has a "Copy Share Link" button and compare checkboxes (2–3 distros) that open `#compareModal` with a `compareRows()` table (base, release, desktop, difficulty, bootloader, GPU support, RAM). `applyShareHash()` activates the Quiz section (`activateSection('quiz')`, shared with the nav buttons); a distro-only hash clears `answers` so stale answers can't override the pinned distro, and the copied link uses `shareUrlBase()` — the page's own origin on HTTP(S), `https://distropicker.com/` on `file:` pages.
 - **Scoring:** `calculateRecommendation()` adds points per distro for each answer (experience, device, GPU, RAM, immutable, base, desktop, release, use case) and picks the highest. On a tie the **later** distro in the array wins (`reduce` with `>`). `calculateAlternatives()` takes the first 3 distros with the same base or difficulty, padding with any other eligible distro when fewer than 3 match.
@@ -48,7 +49,7 @@ The main `<script>` near the bottom holds, in order:
 - Sign-in is username + password, or passkey (`signInWithPasskey`). Login looks up the profile by username, then signs in with `<user id>@distropicker.local`. Sign-up sends a random `@distropicker.local` email. Whatever maps that to the user id lives in Supabase, not in this repo.
 - The database schema and security rules (RLS) also live only in Supabase. Use the MCP server in `.mcp.json` to look.
 
-**Offline behaviour (PR #13):** if the Supabase script is blocked or fails, `supabaseClient` is `null`. The quiz, Explore, Wiki, navigation and tooltips render first; `initAuth` and `loadVotes` run afterwards inside their own `try` and skip Supabase when there's no client. The distro modal still opens without comments. Sign-in, vote and comment buttons still need Supabase.
+**Offline behaviour (PR #13):** if the Supabase script is blocked or fails, `supabaseClient` is `null`. The quiz, Explore, Wiki, navigation and tooltips render first; `initAuth` and `loadVotes` run afterwards inside their own `try` and skip Supabase when there's no client. The distro modal still opens without comments. Sign-in, vote and comment buttons still need Supabase (the static Log In / Sign Up buttons alert via `openAuthModal` when the client is null).
 
 ## Testing locally
 
@@ -76,6 +77,7 @@ Change `answers` (values come from `quizQuestions` options). This relies on the 
 - Escape anything user-written (usernames, comments) with `escapeHtml` before putting it in HTML.
 - Clickable `div`s need `role="button"` and `tabindex="0"`; one global keydown handler turns Enter/Space into a click (PR #11). Escape closes all modals.
 - Nothing that runs before the Supabase `try` in startup may call Supabase, or a blocked CDN blanks the page again.
+- Keep the `<head>` loading pattern from the Lighthouse pass: preconnects to the CDNs (jsdelivr, fonts.googleapis.com, fonts.gstatic.com with `crossorigin`, the Supabase project origin); Google Fonts CSS via preload + `media="print"`/`onload` switch with a `noscript` fallback and the two latin woff2 files preloaded; the Supabase UMD script `defer`red. `#main-content` is a `<main>` landmark for the skip link.
 
 ## Gotchas from past PRs
 
@@ -91,7 +93,7 @@ Change `answers` (values come from `quizQuestions` options). This relies on the 
 - Votes: `loadVotes()` uses `votesLoadSeq` so only the newest read changes state (older ones return `null`); `voteForDistro` holds `voteInFlight` until its reload ends and applies the local fallback only when its reload returned `false`.
 - Avatar uploads allow only PNG, JPEG, WebP and GIF because SVG can run scripts on the storage domain; `openAuthModal` shows an alert and returns when `supabaseClient` is null. `canVote()` and the "next vote" message both use `nextVoteDateFrom()` so they agree at month end.
 - Accessibility hooks from round 4 (#23) — keep them working:
-    - The skip link jumps to `#main-content`.
+    - The skip link jumps to `#main-content` (a `<main>` element, so the page also has its main landmark).
     - `#quizAnnouncer` (aria-live) is filled by `showResults`.
     - `authAlert`/`profileAlert` (role="alert") are filled by `announceAuthError`/`announceProfileError` and cleared when the dialog opens or switches mode.
     - The progressbar's `aria-valuenow`/`aria-valuetext` are set in `renderQuestion` and `showResults`.

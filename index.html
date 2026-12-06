@@ -7,7 +7,13 @@
   <title>DistroPicker – Find Your Perfect Linux Distro in 9 Questions</title>
   <meta name="description" content="Not sure which Linux distro to install? Take the quick quiz and get a personalized match based on your hardware, GPU, and experience. Includes install guide.">
   <link rel="canonical" href="https://distropicker.com/">
-  <link rel="icon" href="/favicon.png">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <meta name="theme-color" content="#0a0e27">
+  <!-- Start the CDN connections early: fonts, the Supabase library and the Supabase API -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://wyhsdixvfnemobdvwiai.supabase.co" crossorigin>
   <meta property="og:type" content="website">
   <meta property="og:title" content="DistroPicker – Find Your Perfect Linux Distro">
   <meta property="og:description" content="Take the quiz and get a personalized Linux distro match.">
@@ -31,8 +37,18 @@
   }
   </script>
 
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js"></script>
+  <!-- Font CSS is loaded non-render-blocking (print media + onload switch, preload starts it
+       early); the font files themselves use display=swap. Same end state, earlier first paint. -->
+  <link rel="preload" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@300;400;600;800&display=swap" as="style">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@300;400;600;800&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@300;400;600;800&display=swap"></noscript>
+  <!-- Preload the latin woff2 files the page paints first with, so the LCP text is not
+       delayed until after the font CSS chain resolves (URLs come from the css2 response). -->
+  <link rel="preload" href="https://fonts.gstatic.com/s/outfit/v15/QGYvz_MVcBeNP4NJtEtqUYLknw.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPxDcwgknk-4.woff2" as="font" type="font/woff2" crossorigin>
+  <!-- defer: the library must not block first paint; it still runs before DOMContentLoaded,
+       so the client is created in the startup handler below. -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" defer></script>
   <style>
     * {
       margin: 0;
@@ -909,10 +925,20 @@
     <button class="nav-btn" data-section="install">How to Install</button>
     <button class="nav-btn" data-section="leaderboard">Leaderboard</button>
     <div style="flex-grow: 1"></div>
-    <div id="authContainer"></div>
+    <!-- Signed-out buttons are in the HTML so first paint already has the final nav height
+         (renderAuth() re-renders this container after the session check; same markup).
+         They start disabled: the Supabase client is only created at DOMContentLoaded, and a
+         click before that must not show the "unavailable" alert. The startup handler
+         re-enables them once initialization has settled. -->
+    <div id="authContainer">
+      <div style="display: flex; gap: 0.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="openAuthModal('login')" style="padding: 0.5rem 1rem;" disabled>Log In</button>
+        <button type="button" class="btn btn-primary" onclick="openAuthModal('signup')" style="padding: 0.5rem 1rem;" disabled>Sign Up</button>
+      </div>
+    </div>
   </nav>
 
-  <div class="container" id="main-content" tabindex="-1">
+  <main class="container" id="main-content" tabindex="-1">
     <!-- Quiz Section -->
     <section id="quiz" class="section active">
       <div class="quiz-container">
@@ -1038,7 +1064,7 @@
       </p>
       <div id="leaderboardContent"></div>
     </section>
-  </div>
+  </main>
 
   <!-- Footer -->
   <footer>
@@ -1762,12 +1788,13 @@
     ];
 
     // Supabase
-    // Null when the Supabase script is blocked or fails to load: the quiz still works, online features are skipped.
-    const supabaseClient = window.supabase && supabase.createClient(
-      'https://wyhsdixvfnemobdvwiai.supabase.co',
-      'sb_publishable_z11dIXZaiySkuME6RvRyTQ_PaasAaoa',
-      { auth: { experimental: { passkey: true } } }
-    );
+    // Created in the DOMContentLoaded handler below (the CDN script is deferred, so it has
+    // run by then). Null when the Supabase script is blocked or fails to load: the quiz
+    // still works, online features are skipped.
+    let supabaseClient = null;
+    // False until the DOMContentLoaded handler has attempted client creation, so the UI can
+    // tell "Supabase still loading" apart from "Supabase unavailable" (blocked/failed CDN).
+    let supabaseInitSettled = false;
 
     // State
     let currentQuestion = 0;
@@ -1828,19 +1855,49 @@
     }
 
     // Initialize
+    // This script sits at the end of <body>, so the markup above is already parsed: render
+    // the offline sections right away instead of waiting for DOMContentLoaded, which the
+    // deferred Supabase script would otherwise delay.
+    try {
+      // A share link (#r=<slug>&a=<answers>) jumps straight to the results page.
+      applyShareHash();
+      renderQuestion();
+      renderExplore();
+      renderWiki();
+      setupNavigation();
+      setupTooltips();
+      // Pasting/changing a share link while the page is open re-applies it. Registered here
+      // (not in the DOMContentLoaded handler) so a change made while the deferred Supabase
+      // script is still pending is not missed.
+      window.addEventListener('hashchange', () => {
+        if (applyShareHash()) renderQuestion(true);
+      });
+    } catch (error) {
+      console.error('Initialization error:', error);
+      document.body.innerHTML = '<div style="padding: 2rem; color: red;">Error initializing app: ' + escapeHtml(error.message) + '</div>';
+    }
+
     document.addEventListener('DOMContentLoaded', async () => {
       try {
         console.log('Initializing DistroMatch...');
         console.log('Total distros:', distros.length);
         console.log('Total questions:', quizQuestions.length);
 
-        // A share link (#r=<slug>&a=<answers>) jumps straight to the results page.
-        applyShareHash();
-        renderQuestion();
-        renderExplore();
-        renderWiki();
-        setupNavigation();
-        setupTooltips();
+        // Create the Supabase client here, after the offline-critical rendering above:
+        // the deferred CDN script has executed by DOMContentLoaded, and a blocked or
+        // failing CDN must not blank the page.
+        if (window.supabase) {
+          try {
+            supabaseClient = supabase.createClient(
+              'https://wyhsdixvfnemobdvwiai.supabase.co',
+              'sb_publishable_z11dIXZaiySkuME6RvRyTQ_PaasAaoa',
+              { auth: { experimental: { passkey: true } } }
+            );
+          } catch (error) {
+            console.warn('Supabase client init failed:', error);
+            supabaseClient = null;
+          }
+        }
         try {
           await initAuth();
           await loadVotes();
@@ -1849,10 +1906,31 @@
         }
         renderLeaderboard();
 
-        // Pasting/changing a share link while the page is open re-applies it.
-        window.addEventListener('hashchange', () => {
-          if (applyShareHash()) renderQuestion(true);
-        });
+        // Initialization has settled: the static auth buttons may act now. With a working
+        // client renderAuth() has already re-rendered them enabled; with a null client
+        // (blocked/failed CDN) they stay clickable so openAuthModal can show the real
+        // "unavailable" alert.
+        document.querySelectorAll('#authContainer button').forEach(b => { b.disabled = false; });
+        // Refresh an open distro modal now that initialization has settled when its comments
+        // query was skipped (client not created yet, "Loading comments…") or when it was
+        // rendered for a different user than the restored session (e.g. the comments query
+        // finished while loadProfile() was pending, so it shows "Sign in to leave a comment").
+        // Dialogs that are already current are left alone, and any draft typed in the
+        // meantime is preserved across the repaint (same pattern as submitComment's refresh).
+        const refreshDistroModal = distroModalCommentsSkipped
+          || distroModalRenderedUserId !== (currentUser ? currentUser.id : null);
+        supabaseInitSettled = true;
+        const distroModal = document.getElementById('distroModal');
+        if (refreshDistroModal && distroModal.classList.contains('active')) {
+          const modalDistroName = document.getElementById('distroModalTitle')?.textContent;
+          if (modalDistroName) {
+            const inputBefore = document.getElementById('commentInput');
+            const rendered = await showDistroModal(modalDistroName);
+            const draft = commentDraftToRestore(rendered === true, inputBefore ? inputBefore.value : '');
+            const inputAgain = document.getElementById('commentInput');
+            if (inputAgain && draft) inputAgain.value = draft;
+          }
+        }
 
         console.log('DistroMatch initialized successfully!');
       } catch (error) {
@@ -2585,6 +2663,26 @@
     }
 
     // Share & compare UI (DOM wiring)
+    // Point the social-preview tags at the pinned distro of a shared link, so scrapers
+    // that run JS see the distro instead of the generic homepage preview.
+    function updateShareMeta(distroName) {
+      if (!distroName) return;
+      const base = shareUrlBase(window.location.protocol, window.location.origin, window.location.pathname);
+      const title = distroName + ' – your DistroPicker match';
+      const description = 'See why ' + distroName + ' is the recommended Linux distro for this quiz result.';
+      const tags = [
+        ['meta[property="og:url"]', base + window.location.hash],
+        ['meta[property="og:title"]', title],
+        ['meta[property="og:description"]', description],
+        ['meta[name="twitter:title"]', title],
+        ['meta[name="twitter:description"]', description]
+      ];
+      for (const [selector, value] of tags) {
+        const el = document.querySelector(selector);
+        if (el) el.content = value;
+      }
+    }
+
     function applyShareHash() {
       const shared = parseShareHash(window.location.hash);
       if (!shared) return false;
@@ -2600,6 +2698,13 @@
       }
       currentQuestion = quizQuestions.length; // renderQuestion() then calls showResults()
       activateSection('quiz');
+      // With valid answers the shown result is recomputed, so the preview names that
+      // recommendation, not the `r` slug (which may point at a different distro).
+      // calculateRecommendation is outside the node-tested slice, hence the typeof guard.
+      const metaName = shared.answers
+        ? (typeof calculateRecommendation === 'function' ? calculateRecommendation().name : null)
+        : shared.distroName;
+      updateShareMeta(metaName);
       return true;
     }
 
@@ -2818,10 +2923,18 @@
     }
 
     let distroModalRequest = 0;
+    // True when the rendered distro modal's comments query was skipped because the Supabase
+    // client did not exist yet; the startup handler refreshes such a modal after init.
+    let distroModalCommentsSkipped = false;
+    // The user the rendered distro modal was built for (null = signed out at render time);
+    // the startup handler refreshes the modal when this no longer matches currentUser.
+    let distroModalRenderedUserId = null;
     async function showDistroModal(distroName) {
       const distro = distros.find(d => d.name === distroName);
       if (!distro) return false;
       const requestId = ++distroModalRequest;
+      // Whether this render skips the comments query (client not created yet).
+      const commentsSkipped = !supabaseClient;
 
       const { data, error } = (await supabaseClient
         ?.from('comments')
@@ -2829,6 +2942,8 @@
         .eq('distro', distroName)
         .order('created_at', { ascending: false })) ?? {};
       if (requestId !== distroModalRequest) return false;
+      distroModalCommentsSkipped = commentsSkipped;
+      distroModalRenderedUserId = currentUser ? currentUser.id : null;
       if (error) console.error('DistroMatch: could not load comments', error);
       const distroComments = data || [];
 
@@ -2893,7 +3008,7 @@
 
           <div style="margin-top: 2rem;">
             ${distroComments.length === 0 ? `
-              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">${error ? "Couldn't load comments right now." : 'No comments yet. Be the first!'}</p>
+              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">${error ? "Couldn't load comments right now." : commentsSkipped && !supabaseInitSettled ? 'Loading comments…' : 'No comments yet. Be the first!'}</p>
             ` : distroComments.map(comment => {
               const canDelete = currentUser && currentUser.id === comment.user_id;
               return `
@@ -3285,8 +3400,8 @@
       } else {
         container.innerHTML = `
           <div style="display: flex; gap: 0.5rem;">
-            <button class="btn btn-secondary" onclick="openAuthModal('login')" style="padding: 0.5rem 1rem;">Log In</button>
-            <button class="btn btn-primary" onclick="openAuthModal('signup')" style="padding: 0.5rem 1rem;">Sign Up</button>
+            <button type="button" class="btn btn-secondary" onclick="openAuthModal('login')" style="padding: 0.5rem 1rem;">Log In</button>
+            <button type="button" class="btn btn-primary" onclick="openAuthModal('signup')" style="padding: 0.5rem 1rem;">Sign Up</button>
           </div>
         `;
       }
