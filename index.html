@@ -1693,6 +1693,9 @@
     let lastVote = null;
     // False until a votes read succeeds. A failed read must not look like "no votes".
     let votesLoaded = false;
+    // Only the newest votes read may change state; older reads that finish late are dropped.
+    let votesLoadSeq = 0;
+    let voteInFlight = false;
 
     // One current vote per user: a later voted_at replaces an older row for that user.
     function applyVotesSnapshot(rows, userId) {
@@ -1764,8 +1767,9 @@
     });
 
     // Leaderboard
-    // Returns false when the read failed. Callers keep the previous tally in that case.
+    // Returns false when the read failed, null when a newer read started meanwhile.
     async function loadVotes() {
+      const seq = ++votesLoadSeq;
       if (!supabaseClient) {
         votes = {};
         lastVote = null;
@@ -1774,6 +1778,7 @@
       }
       try {
         const { data, error } = await supabaseClient.from('votes').select('*');
+        if (seq !== votesLoadSeq) return null;
         if (error) {
           console.error('DistroMatch: could not load votes', error);
           votesLoaded = false;
@@ -1785,6 +1790,7 @@
         votesLoaded = true;
         return true;
       } catch (error) {
+        if (seq !== votesLoadSeq) return null;
         console.error('DistroMatch: could not load votes', error);
         votesLoaded = false;
         return false;
@@ -1824,31 +1830,39 @@
         return;
       }
 
-      const voterId = currentUser.id;
-      const prior = { votes: { ...votes }, lastVote };
-      const votedAt = new Date().toISOString();
-      const { error } = await supabaseClient.from('votes').upsert({
-        user_id: currentUser.id,
-        distro: distroName,
-        voted_at: votedAt
-      });
+      // One vote at a time, so a second click can't pass canVote() before the first reload lands.
+      if (voteInFlight) return;
+      voteInFlight = true;
+      try {
+        const voterId = currentUser.id;
+        const prior = { votes: { ...votes }, lastVote };
+        const votedAt = new Date().toISOString();
+        const { error } = await supabaseClient.from('votes').upsert({
+          user_id: currentUser.id,
+          distro: distroName,
+          voted_at: votedAt
+        });
 
-      if (error) {
-        alert('Something went wrong casting your vote, try again.');
-        return;
+        if (error) {
+          alert('Something went wrong casting your vote, try again.');
+          return;
+        }
+
+        const reloaded = await loadVotes();
+        // false means this was still the newest read (null = a newer read took over, e.g. a re-login).
+        // Also skip the fallback if the account changed while the reload was pending.
+        if (reloaded === false && currentUser && currentUser.id === voterId) {
+          const next = applyLocalVote(prior, distroName, votedAt);
+          votes = next.votes;
+          lastVote = next.lastVote;
+          votesLoaded = true;
+        }
+        renderLeaderboard();
+
+        alert(`✅ Voted for ${distroName}! You can change your vote in 6 months.`);
+      } finally {
+        voteInFlight = false;
       }
-
-      const reloaded = await loadVotes();
-      // Skip the fallback if the account changed while the reload was pending.
-      if (!reloaded && currentUser && currentUser.id === voterId) {
-        const next = applyLocalVote(prior, distroName, votedAt);
-        votes = next.votes;
-        lastVote = next.lastVote;
-        votesLoaded = true;
-      }
-      renderLeaderboard();
-
-      alert(`✅ Voted for ${distroName}! You can change your vote in 6 months.`);
     }
 
     function renderLeaderboard() {
