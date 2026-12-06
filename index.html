@@ -932,8 +932,8 @@
          re-enables them once initialization has settled. -->
     <div id="authContainer">
       <div style="display: flex; gap: 0.5rem;">
-        <button class="btn btn-secondary" onclick="openAuthModal('login')" style="padding: 0.5rem 1rem;" disabled>Log In</button>
-        <button class="btn btn-primary" onclick="openAuthModal('signup')" style="padding: 0.5rem 1rem;" disabled>Sign Up</button>
+        <button type="button" class="btn btn-secondary" onclick="openAuthModal('login')" style="padding: 0.5rem 1rem;" disabled>Log In</button>
+        <button type="button" class="btn btn-primary" onclick="openAuthModal('signup')" style="padding: 0.5rem 1rem;" disabled>Sign Up</button>
       </div>
     </div>
   </nav>
@@ -1792,6 +1792,9 @@
     // run by then). Null when the Supabase script is blocked or fails to load: the quiz
     // still works, online features are skipped.
     let supabaseClient = null;
+    // False until the DOMContentLoaded handler has attempted client creation, so the UI can
+    // tell "Supabase still loading" apart from "Supabase unavailable" (blocked/failed CDN).
+    let supabaseInitSettled = false;
 
     // State
     let currentQuestion = 0;
@@ -1908,6 +1911,15 @@
         // (blocked/failed CDN) they stay clickable so openAuthModal can show the real
         // "unavailable" alert.
         document.querySelectorAll('#authContainer button').forEach(b => { b.disabled = false; });
+        supabaseInitSettled = true;
+
+        // A distro modal opened while the client was still initializing skipped its comments
+        // query ("Loading comments…"): refresh it now that initialization has settled.
+        const distroModal = document.getElementById('distroModal');
+        if (distroModal.classList.contains('active')) {
+          const modalDistroName = document.getElementById('distroModalTitle')?.textContent;
+          if (modalDistroName) showDistroModal(modalDistroName);
+        }
 
         console.log('DistroMatch initialized successfully!');
       } catch (error) {
@@ -2969,7 +2981,7 @@
 
           <div style="margin-top: 2rem;">
             ${distroComments.length === 0 ? `
-              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">${error ? "Couldn't load comments right now." : 'No comments yet. Be the first!'}</p>
+              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">${error ? "Couldn't load comments right now." : !supabaseInitSettled ? 'Loading comments…' : 'No comments yet. Be the first!'}</p>
             ` : distroComments.map(comment => {
               const canDelete = currentUser && currentUser.id === comment.user_id;
               return `
@@ -3361,8 +3373,8 @@
       } else {
         container.innerHTML = `
           <div style="display: flex; gap: 0.5rem;">
-            <button class="btn btn-secondary" onclick="openAuthModal('login')" style="padding: 0.5rem 1rem;">Log In</button>
-            <button class="btn btn-primary" onclick="openAuthModal('signup')" style="padding: 0.5rem 1rem;">Sign Up</button>
+            <button type="button" class="btn btn-secondary" onclick="openAuthModal('login')" style="padding: 0.5rem 1rem;">Log In</button>
+            <button type="button" class="btn btn-primary" onclick="openAuthModal('signup')" style="padding: 0.5rem 1rem;">Sign Up</button>
           </div>
         `;
       }
