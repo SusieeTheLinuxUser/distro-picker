@@ -37,6 +37,7 @@ The main `<script>` near the bottom holds, in order:
 - `supabaseClient` — Supabase client (publishable key, meant to be public).
 - Startup in the `DOMContentLoaded` handler.
 - Quiz: `renderQuestion`, `selectOption`, `showResults`, `generateExplanation`.
+- Share links & compare (`// Share links & compare` … `// Share & compare UI`): `buildShareHash`/`parseShareHash` encode a result as `#r=<distro-slug>&a=<one base-36 option-index char per question, '-' = unanswered>`. On load, `applyShareHash()` validates the hash (slug whitelist against `distros`, answers against `quizQuestions` options — never injected as HTML), recomputes the result from valid answers, or falls back to showing just the `r` distro. The results page has a "Copy Share Link" button and compare checkboxes (2–3 distros) that open `#compareModal` with a `compareRows()` table (base, release, desktop, difficulty, bootloader, GPU support, RAM).
 - **Scoring:** `calculateRecommendation()` adds points per distro for each answer (experience, device, GPU, RAM, immutable, base, desktop, release, use case) and picks the highest. On a tie the **later** distro in the array wins (`reduce` with `>`). `calculateAlternatives()` takes the first 3 distros with the same base or difficulty, padding with any other eligible distro when fewer than 3 match.
 - Leaderboard (`loadVotes`, `voteForDistro`, `renderLeaderboard`): one vote per user, changeable every 6 months.
 - Distro modal with comments, auth, profile, passkeys, avatar upload.
@@ -51,7 +52,7 @@ The main `<script>` near the bottom holds, in order:
 
 ## Testing locally
 
-- Tests: `node --test tests/*.test.js` (Node built-ins only). `tests/logic.test.js` slices code out of `index.html` by markers (`const wikiTerms`, `// Supabase`, `function restartQuiz`, `async function voteForDistro`, `// Form errors`, `// Close any open modal`), so keep those in place or update the test.
+- Tests: `node --test tests/*.test.js` (Node built-ins only). `tests/logic.test.js` slices code out of `index.html` by markers (`const wikiTerms`, `// Supabase`, `function restartQuiz`, `async function voteForDistro`, `// Form errors`, `// Close any open modal`), so keep those in place or update the test. `tests/share-compare.test.js` slices the share/compare helpers by the markers `// Share links & compare` and `// Share & compare UI` (plus `function capitalizeFirst` → `function escapeHtml`), so keep those in place too.
 - Quiz, Explore and Wiki: just open `index.html` in a browser.
 - With a server (needed for passkeys): `python3 -m http.server` (or `npx serve -l 8000`), then http://localhost:8000.
 - Syntax check: pull the inline script out and run `node --check` on it.
