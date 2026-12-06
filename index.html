@@ -1911,14 +1911,22 @@
         // (blocked/failed CDN) they stay clickable so openAuthModal can show the real
         // "unavailable" alert.
         document.querySelectorAll('#authContainer button').forEach(b => { b.disabled = false; });
+        // A distro modal opened while the client was still being created skipped its comments
+        // query ("Loading comments…"): refresh it now that initialization has settled. Modals
+        // whose query already ran are left alone, and any draft typed in the meantime is
+        // preserved across the repaint (same pattern as submitComment's refresh).
+        const refreshSkippedDistroModal = distroModalCommentsSkipped;
         supabaseInitSettled = true;
-
-        // A distro modal opened while the client was still initializing skipped its comments
-        // query ("Loading comments…"): refresh it now that initialization has settled.
         const distroModal = document.getElementById('distroModal');
-        if (distroModal.classList.contains('active')) {
+        if (refreshSkippedDistroModal && distroModal.classList.contains('active')) {
           const modalDistroName = document.getElementById('distroModalTitle')?.textContent;
-          if (modalDistroName) showDistroModal(modalDistroName);
+          if (modalDistroName) {
+            const inputBefore = document.getElementById('commentInput');
+            const rendered = await showDistroModal(modalDistroName);
+            const draft = commentDraftToRestore(rendered === true, inputBefore ? inputBefore.value : '');
+            const inputAgain = document.getElementById('commentInput');
+            if (inputAgain && draft) inputAgain.value = draft;
+          }
         }
 
         console.log('DistroMatch initialized successfully!');
@@ -2906,10 +2914,15 @@
     }
 
     let distroModalRequest = 0;
+    // True when the rendered distro modal's comments query was skipped because the Supabase
+    // client did not exist yet; the startup handler refreshes such a modal after init.
+    let distroModalCommentsSkipped = false;
     async function showDistroModal(distroName) {
       const distro = distros.find(d => d.name === distroName);
       if (!distro) return false;
       const requestId = ++distroModalRequest;
+      // Whether this render skips the comments query (client not created yet).
+      const commentsSkipped = !supabaseClient;
 
       const { data, error } = (await supabaseClient
         ?.from('comments')
@@ -2917,6 +2930,7 @@
         .eq('distro', distroName)
         .order('created_at', { ascending: false })) ?? {};
       if (requestId !== distroModalRequest) return false;
+      distroModalCommentsSkipped = commentsSkipped;
       if (error) console.error('DistroMatch: could not load comments', error);
       const distroComments = data || [];
 
@@ -2981,7 +2995,7 @@
 
           <div style="margin-top: 2rem;">
             ${distroComments.length === 0 ? `
-              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">${error ? "Couldn't load comments right now." : !supabaseInitSettled ? 'Loading comments…' : 'No comments yet. Be the first!'}</p>
+              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">${error ? "Couldn't load comments right now." : commentsSkipped && !supabaseInitSettled ? 'Loading comments…' : 'No comments yet. Be the first!'}</p>
             ` : distroComments.map(comment => {
               const canDelete = currentUser && currentUser.id === comment.user_id;
               return `
