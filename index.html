@@ -926,11 +926,14 @@
     <button class="nav-btn" data-section="leaderboard">Leaderboard</button>
     <div style="flex-grow: 1"></div>
     <!-- Signed-out buttons are in the HTML so first paint already has the final nav height
-         (renderAuth() re-renders this container after the session check; same markup). -->
+         (renderAuth() re-renders this container after the session check; same markup).
+         They start disabled: the Supabase client is only created at DOMContentLoaded, and a
+         click before that must not show the "unavailable" alert. The startup handler
+         re-enables them once initialization has settled. -->
     <div id="authContainer">
       <div style="display: flex; gap: 0.5rem;">
-        <button class="btn btn-secondary" onclick="openAuthModal('login')" style="padding: 0.5rem 1rem;">Log In</button>
-        <button class="btn btn-primary" onclick="openAuthModal('signup')" style="padding: 0.5rem 1rem;">Sign Up</button>
+        <button class="btn btn-secondary" onclick="openAuthModal('login')" style="padding: 0.5rem 1rem;" disabled>Log In</button>
+        <button class="btn btn-primary" onclick="openAuthModal('signup')" style="padding: 0.5rem 1rem;" disabled>Sign Up</button>
       </div>
     </div>
   </nav>
@@ -1860,6 +1863,12 @@
       renderWiki();
       setupNavigation();
       setupTooltips();
+      // Pasting/changing a share link while the page is open re-applies it. Registered here
+      // (not in the DOMContentLoaded handler) so a change made while the deferred Supabase
+      // script is still pending is not missed.
+      window.addEventListener('hashchange', () => {
+        if (applyShareHash()) renderQuestion(true);
+      });
     } catch (error) {
       console.error('Initialization error:', error);
       document.body.innerHTML = '<div style="padding: 2rem; color: red;">Error initializing app: ' + escapeHtml(error.message) + '</div>';
@@ -1894,10 +1903,11 @@
         }
         renderLeaderboard();
 
-        // Pasting/changing a share link while the page is open re-applies it.
-        window.addEventListener('hashchange', () => {
-          if (applyShareHash()) renderQuestion(true);
-        });
+        // Initialization has settled: the static auth buttons may act now. With a working
+        // client renderAuth() has already re-rendered them enabled; with a null client
+        // (blocked/failed CDN) they stay clickable so openAuthModal can show the real
+        // "unavailable" alert.
+        document.querySelectorAll('#authContainer button').forEach(b => { b.disabled = false; });
 
         console.log('DistroMatch initialized successfully!');
       } catch (error) {
