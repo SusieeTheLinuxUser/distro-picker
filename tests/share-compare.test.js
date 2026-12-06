@@ -29,14 +29,48 @@ function sliceBetween(fromMarker, toMarker) {
 
 const dataSrc = sliceBetween('const wikiTerms', '// Supabase'); // wikiTerms, quizQuestions, distros
 const shareSrc = sliceBetween('// Share links & compare', '// Share & compare UI'); // pure share/compare helpers
+const uiSrc = sliceBetween('// Share & compare UI', '// Explore'); // DOM wiring: applyShareHash, activateSection, shareResult, ...
 const capitalizeFirstSrc = sliceBetween('function capitalizeFirst', 'function escapeHtml');
 
 function loadShare() {
   return new Function(
     'answers',
     dataSrc + '\n' + shareSrc + '\n' + capitalizeFirstSrc +
-      '\nreturn { distros, quizQuestions, distroSlug, distroFromSlug, encodeAnswers, decodeAnswers, buildShareHash, parseShareHash, compareFields, compareRows };'
+      '\nreturn { distros, quizQuestions, distroSlug, distroFromSlug, encodeAnswers, decodeAnswers, buildShareHash, parseShareHash, shareUrlBase, compareFields, compareRows };'
   )({});
+}
+
+// Load the DOM-wiring section with stubbed window/document and the outer state as
+// closure vars, so applyShareHash()'s assignments to answers/sharedResultName/currentQuestion
+// are observable.
+function loadShareUI(initialState, hash) {
+  const el = () => {
+    const classes = new Set();
+    return { classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) }, classes, dataset: {} };
+  };
+  const byId = {};
+  const navBtns = ['quiz', 'explore', 'wiki', 'install', 'leaderboard'].map(s => { const b = el(); b.dataset.section = s; return b; });
+  const sections = ['quiz', 'explore', 'wiki', 'install', 'leaderboard'].map(s => { const e = el(); byId[s] = e; return e; });
+  const documentStub = {
+    getElementById: id => (byId[id] = byId[id] || el()),
+    querySelectorAll: sel => (sel === '.nav-btn' ? navBtns : sel === '.section' ? sections : []),
+    querySelector: sel => {
+      const m = sel.match(/^\.nav-btn\[data-section="(.+)"\]$/);
+      return m ? navBtns.find(b => b.dataset.section === m[1]) || null : null;
+    }
+  };
+  const windowStub = { location: { hash }, scrollTo: () => {} };
+  const factory = new Function(
+    'window', 'document', 'navigator',
+    'var answers = ' + JSON.stringify(initialState.answers) + ';\n' +
+    'var sharedResultName = ' + JSON.stringify(initialState.sharedResultName) + ';\n' +
+    'var currentQuestion = ' + JSON.stringify(initialState.currentQuestion) + ';\n' +
+    'var lastResultName = ' + JSON.stringify(initialState.lastResultName) + ';\n' +
+    dataSrc + '\n' + shareSrc + '\n' + uiSrc + '\n' + capitalizeFirstSrc + '\n' +
+    'return { applyShareHash, get answers() { return answers; }, get sharedResultName() { return sharedResultName; }, get currentQuestion() { return currentQuestion; } };'
+  );
+  const api = factory(windowStub, documentStub, {});
+  return { api, byId, navBtns, sections };
 }
 
 const BASELINE = { 1: 'beginner', 2: 'laptop', 3: 'nvidia', 4: '16gb', 5: 'no', 6: 'any', 7: 'any', 8: 'any', 9: 'gaming' };
@@ -184,6 +218,55 @@ test('compareFields cover exactly the requested fields and exist on every distro
       assert.equal(typeof f.format(d[f.key]), 'string', `format(${f.key}) of ${d.name} is not a string`);
     }
   }
+});
+
+test('shareUrlBase: http(s) pages keep their origin, file: and other pages use the public site', () => {
+  const { shareUrlBase } = loadShare();
+  assert.equal(shareUrlBase('https:', 'https://distropicker.com', '/'), 'https://distropicker.com/');
+  assert.equal(shareUrlBase('http:', 'http://localhost:8000', '/index.html'), 'http://localhost:8000/index.html');
+  assert.equal(shareUrlBase('file:', 'null', '/tmp/index.html'), 'https://distropicker.com/');
+  assert.equal(shareUrlBase('about:', 'null', 'blank'), 'https://distropicker.com/');
+  assert.equal(shareUrlBase(undefined, 'null', '/x'), 'https://distropicker.com/');
+});
+
+test('applyShareHash: valid answers are applied and recompute the result; pinned distro clears old answers', () => {
+  const { encodeAnswers } = loadShare();
+  const compact = encodeAnswers(BASELINE);
+
+  // Answers present: they win, any pinned distro is dropped.
+  const withAnswers = loadShareUI({ answers: {}, sharedResultName: 'Ubuntu', currentQuestion: 0, lastResultName: null }, `#r=ubuntu&a=${compact}`);
+  assert.equal(withAnswers.api.applyShareHash(), true);
+  assert.deepEqual(withAnswers.api.answers, BASELINE);
+  assert.equal(withAnswers.api.sharedResultName, null);
+  assert.equal(withAnswers.api.currentQuestion, 9);
+
+  // Distro-only hash after a completed quiz: previous answers must be cleared so a
+  // re-copied share link cannot override the pinned distro with stale answers.
+  const distroOnly = loadShareUI({ answers: { ...BASELINE }, sharedResultName: null, currentQuestion: 9, lastResultName: 'Pop!_OS' }, '#r=ubuntu');
+  assert.equal(distroOnly.api.applyShareHash(), true);
+  assert.deepEqual(distroOnly.api.answers, {}, 'stale answers kept after distro-only hash');
+  assert.equal(distroOnly.api.sharedResultName, 'Ubuntu');
+  assert.equal(distroOnly.api.currentQuestion, 9);
+
+  // Invalid hash: no-op, state untouched.
+  const invalid = loadShareUI({ answers: { ...BASELINE }, sharedResultName: null, currentQuestion: 3, lastResultName: null }, '#r=<script>&a=zzzz');
+  assert.equal(invalid.api.applyShareHash(), false);
+  assert.deepEqual(invalid.api.answers, BASELINE);
+  assert.equal(invalid.api.sharedResultName, null);
+  assert.equal(invalid.api.currentQuestion, 3);
+});
+
+test('applyShareHash: accepted hash activates the Quiz section and its nav button', () => {
+  const { encodeAnswers } = loadShare();
+  const { api, byId, navBtns } = loadShareUI({ answers: {}, sharedResultName: null, currentQuestion: 0, lastResultName: null }, `#r=ubuntu&a=${encodeAnswers(BASELINE)}`);
+  // Simulate the visitor being on Explore.
+  byId.explore.classList.add('active');
+  navBtns.find(b => b.dataset.section === 'explore').classList.add('active');
+  assert.equal(api.applyShareHash(), true);
+  assert.equal(byId.quiz.classList.contains('active'), true, 'quiz section not activated');
+  assert.equal(byId.explore.classList.contains('active'), false, 'explore section still active');
+  assert.equal(navBtns.find(b => b.dataset.section === 'quiz').classList.contains('active'), true, 'quiz nav button not activated');
+  assert.equal(navBtns.find(b => b.dataset.section === 'explore').classList.contains('active'), false, 'explore nav button still active');
 });
 
 test('compareRows: one row per field, one value per known distro, unknown names dropped', () => {
