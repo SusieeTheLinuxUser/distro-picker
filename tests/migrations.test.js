@@ -38,8 +38,9 @@ test('every migration is idempotent and documents what it does and how to roll b
     assert.match(sql, /what it does/i, `${f}: header does not say what it does`);
     assert.match(sql, /roll\s*back/i, `${f}: no rollback instructions`);
     assert.match(sql, /not applied yet/i, `${f}: must state it is not applied to the live DB yet`);
-    // Safe to re-run: only idempotent constructs (create or replace / if not exists / guarded DO blocks).
-    assert.match(sql, /create or replace|if not exists|do \$\$/i, `${f}: no idempotent construct found`);
+    // Safe to re-run: only idempotent constructs (create or replace / if not exists /
+    // guarded DO blocks / validate constraint, which is a no-op when already valid).
+    assert.match(sql, /create or replace|if not exists|do \$\$|validate constraint/i, `${f}: no idempotent construct found`);
     // Additive only: never drops a table/database/schema (rollback hints live in comments).
     assert.doesNotMatch(sql, /^\s*drop\s+(table|database|schema)\b/im, `${f}: drops a table/database/schema`);
     assert.doesNotMatch(sql, /^\s*truncate\b/im, `${f}: truncates`);

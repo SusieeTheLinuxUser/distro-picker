@@ -6,10 +6,11 @@
 --   2. CHECK constraint so avatar_url is either NULL or an https:// URL (blocks
 --      http:// tracking URLs set through the API). The client (saveProfile) now also
 --      validates the scheme before submitting and shows an https-specific error.
---   Both are added NOT VALID and validated by separate trailing VALIDATE statements,
---   so installing them does not scan existing rows under a write-blocking lock; new
---   writes are constrained immediately and validation can be deferred to a
---   maintenance window.
+--   Both are added NOT VALID so installing them does not scan existing rows under a
+--   write-blocking lock. New writes are constrained immediately; existing rows are
+--   validated by the FOLLOW-UP file 20261209000100_profiles_validate_constraints.sql,
+--   which runs as its own migration (own transaction), so the additions commit before
+--   the validation scans start.
 --
 -- Safe to re-run: guarded existence checks; re-validating is a no-op.
 --
@@ -46,7 +47,6 @@ begin
   end if;
 end $$;
 
--- Validate existing rows in separate steps (these scan; run in a maintenance window
--- if profiles is large). Safe to re-run: re-validating is a no-op.
-alter table public.profiles validate constraint profiles_username_fmt_check;
-alter table public.profiles validate constraint profiles_avatar_url_https_check;
+-- Validation of existing rows lives in 20261209000100_profiles_validate_constraints.sql
+-- (separate migration = separate transaction), so it can be deferred to a maintenance
+-- window. Safe to re-run: re-validating an already-valid constraint is a no-op.

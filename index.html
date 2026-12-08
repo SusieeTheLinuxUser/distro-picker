@@ -3164,12 +3164,15 @@
       // Keep the comment draft typed while the query was in flight; this refresh is the
       // single owner of the draft (callers must not restore it again from a detached textarea).
       const inputBefore = document.getElementById('commentInput');
+      const inputHadFocus = !!inputBefore && document.activeElement === inputBefore;
       renderDistroModal(distro, distroName, data || [], 'ready', !!error, commentsSkipped);
-      showModalEl('distroModal'); // already active, so no second opener is recorded
+      // The dialog is already open: do NOT call showModalEl again, it would move focus back
+      // to the first input and steal it from a control the user focused while loading.
       setupTooltips();
       const draft = commentDraftToRestore(true, inputBefore ? inputBefore.value : '');
       const inputAgain = document.getElementById('commentInput');
       if (inputAgain && draft) inputAgain.value = draft;
+      if (inputAgain && inputHadFocus) inputAgain.focus();
       return true;
     }
 
@@ -3271,6 +3274,17 @@
       renderAuth();
       // Keep every open tab in sync: a sign-out or an expired refresh token in another
       // tab must not leave this one showing a signed-in user (audit L12).
+      // Re-render an open distro dialog when the account changed in another tab (same
+      // condition as the startup refresh), so the comment form matches the current user.
+      // showDistroModal preserves a typed draft across its own reload.
+      const refreshOpenDistroModal = () => {
+        const modal = document.getElementById('distroModal');
+        const name = document.getElementById('distroModalTitle')?.textContent;
+        if (modal && modal.classList.contains('active') && name &&
+            distroModalRenderedUserId !== (currentUser ? currentUser.id : null)) {
+          showDistroModal(name).catch(err => console.error('DistroMatch: could not refresh distro dialog', err));
+        }
+      };
       supabaseClient.auth.onAuthStateChange((event, session) => {
         // Only account-changing events start a new generation; TOKEN_REFRESHED and
         // friends must not invalidate a profile load a cross-tab SIGNED_IN started.
@@ -3282,11 +3296,13 @@
           currentUser = null;
           lastVote = null;
           renderAuth();
+          refreshOpenDistroModal();
           loadVotes().then(ok => { if (ok !== false && isCurrent()) renderLeaderboard(); });
         } else if (event === 'SIGNED_IN' && session) {
           loadProfile(session.user.id, isCurrent).then(() => {
             if (!isCurrent()) return;
             renderAuth();
+            refreshOpenDistroModal();
             loadVotes().then(ok => { if (ok !== false && isCurrent()) renderLeaderboard(); });
           });
         }
