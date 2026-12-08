@@ -3272,6 +3272,9 @@
       // Keep every open tab in sync: a sign-out or an expired refresh token in another
       // tab must not leave this one showing a signed-in user (audit L12).
       supabaseClient.auth.onAuthStateChange((event, session) => {
+        // Only account-changing events start a new generation; TOKEN_REFRESHED and
+        // friends must not invalidate a profile load a cross-tab SIGNED_IN started.
+        if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return;
         const generation = ++authGeneration;
         const isCurrent = () => generation === authGeneration;
         if (event === 'SIGNED_OUT' || !session) {
@@ -3421,8 +3424,11 @@
         announceProfileError('Username must be 3-20 characters: letters, numbers, underscores only.');
         return;
       }
-      // The server-side constraint (supabase/migrations) only allows https avatar URLs.
-      if (avatarUrl && !/^https:\/\//i.test(avatarUrl)) {
+      // The server-side constraint (supabase/migrations) matches a lowercase 'https://'
+      // exactly, so normalize the scheme case before submitting (the check itself is
+      // case-insensitive). Empty stays NULL.
+      const avatarUrlNormalized = avatarUrl ? avatarUrl.replace(/^https:\/\//i, 'https://') : avatarUrl;
+      if (avatarUrlNormalized && !/^https:\/\//.test(avatarUrlNormalized)) {
         announceProfileError('Avatar URL must start with https:// (other schemes are rejected).');
         return;
       }
@@ -3448,7 +3454,7 @@
 
       const { error } = await supabaseClient
         .from('profiles')
-        .update({ username, avatar_url: avatarUrl || null })
+        .update({ username, avatar_url: avatarUrlNormalized || null })
         .eq('id', accountId);
 
       if (error) {
@@ -3460,7 +3466,7 @@
       // Update local state only if the account is still the one that started the save.
       if (currentUser && currentUser.id === accountId) {
         currentUser.username = username;
-        currentUser.avatar_url = avatarUrl || null;
+        currentUser.avatar_url = avatarUrlNormalized || null;
         closeProfileModal();
         renderAuth();
       }

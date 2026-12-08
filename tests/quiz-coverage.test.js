@@ -77,8 +77,7 @@ test('audit M5: tie-break is deterministic and independent of array order', () =
   // reversing the distros array must not change the winner.
   const reversed = new Function(
     'answers',
-    dataSrc.replace('const distros = [', 'const distros = [').replace(/\];\s*$/, '].slice().reverse();') +
-      '\n' + scoringSrc + '\nreturn { calculateRecommendation };'
+    dataSrc + '\ndistros.reverse();\n' + scoringSrc + '\nreturn { calculateRecommendation };'
   )(answers);
   assert.equal(reversed.calculateRecommendation().name, first);
 });
