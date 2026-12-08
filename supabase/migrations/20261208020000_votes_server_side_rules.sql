@@ -8,7 +8,8 @@
 --          (error message starts with 'VOTE_TOO_SOON', which the client maps to the
 --          "you can vote again on ..." message).
 --   2. CHECK constraint restricting votes.distro to the 27 known distro names, so
---      arbitrary strings are no longer stored (and silently never counted).
+--      arbitrary strings are no longer stored (and silently never counted). Added
+--      NOT VALID + validated separately, so the install does not lock the table.
 --
 -- Safe to re-run: every statement is guarded (create or replace / existence checks).
 --
@@ -20,7 +21,7 @@
 --     'Vanilla OS','Tuxedo OS','Solus','KDE neon','Chimera Linux','MX Linux',
 --     'Regata OS','Void Linux','Qubes OS'
 --   );
---   Delete or fix those rows first, otherwise adding the constraint fails.
+--   Delete or fix those rows first, otherwise the VALIDATE statement fails.
 --
 -- How to roll back:
 --   drop trigger if exists votes_enforce_rules on public.votes;
@@ -41,10 +42,13 @@ begin
   -- The server owns the timestamp.
   new.voted_at := now();
 
-  -- One vote per 6 months: a change is only allowed once the previous vote is older.
+  -- One vote per 6 months: a change is only allowed once the previous vote's six-month
+  -- deadline has passed. The comparison uses the same deadline the error message
+  -- reports (old.voted_at + 6 months), so month-end votes (e.g. Aug 31 -> Feb 28)
+  -- unlock exactly on the announced date, matching the client's nextVoteDateFrom().
   if tg_op = 'UPDATE'
      and old.voted_at is not null
-     and old.voted_at > now() - interval '6 months' then
+     and now() < old.voted_at + interval '6 months' then
     raise exception
       'VOTE_TOO_SOON: you can change your vote again on %',
       (old.voted_at + interval '6 months')::date;
@@ -69,7 +73,10 @@ begin
   end if;
 end $$;
 
--- 2. Only known distro names can be voted for
+-- 2. Only known distro names can be voted for. Added NOT VALID so the install does not
+--    scan existing rows under an ACCESS EXCLUSIVE lock; the VALIDATE below scans in its
+--    own statement (defer it to a maintenance window if votes is large). New writes are
+--    constrained either way. Safe to re-run.
 do $$
 begin
   if not exists (
@@ -84,6 +91,9 @@ begin
         'Garuda Linux','Fedora Kinoite','elementary OS','CachyOS','Nobara','Bazzite',
         'Vanilla OS','Tuxedo OS','Solus','KDE neon','Chimera Linux','MX Linux',
         'Regata OS','Void Linux','Qubes OS'
-      ));
+      )) not valid;
   end if;
 end $$;
+
+-- Validate existing rows in a separate step. Safe to re-run: re-validating is a no-op.
+alter table public.votes validate constraint votes_distro_check;

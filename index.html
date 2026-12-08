@@ -3265,6 +3265,11 @@
       const username = document.getElementById('profileUsername').value.trim();
       const avatarUrl = document.getElementById('profileAvatarUrl').value.trim();
 
+      if (!currentUser) return;
+      // Capture the initiating account: if the user signs out and back in as someone
+      // else while the lookup below is pending, the save must not touch the new account.
+      const accountId = currentUser.id;
+
       if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
         announceProfileError('Username must be 3-20 characters: letters, numbers, underscores only.');
         return;
@@ -3272,9 +3277,10 @@
 
       // Case-insensitive rename check (audit H2): the DB unique index on lower(username)
       // is the real guard; this keeps the message friendly before it is applied.
+      // The own row is excluded, so a case-only rename (alice -> Alice) is allowed.
       if (username !== currentUser.username) {
         const { data: existing, error: lookupError } = await supabaseClient
-          .from('profiles').select('id').ilike('username', escapeLike(username)).maybeSingle();
+          .from('profiles').select('id').ilike('username', escapeLike(username)).neq('id', accountId).maybeSingle();
         if (lookupError) {
           announceProfileError('Could not reach the server. Please try again.');
           return;
@@ -3285,10 +3291,13 @@
         }
       }
 
+      // The account changed while the lookup was in flight: do not save.
+      if (!currentUser || currentUser.id !== accountId) return;
+
       const { error } = await supabaseClient
         .from('profiles')
         .update({ username, avatar_url: avatarUrl || null })
-        .eq('id', currentUser.id);
+        .eq('id', accountId);
 
       if (error) {
         const msg = error.message.toLowerCase();
@@ -3296,10 +3305,13 @@
         return;
       }
 
-      currentUser.username = username;
-      currentUser.avatar_url = avatarUrl || null;
-      closeProfileModal();
-      renderAuth();
+      // Update local state only if the account is still the one that started the save.
+      if (currentUser && currentUser.id === accountId) {
+        currentUser.username = username;
+        currentUser.avatar_url = avatarUrl || null;
+        closeProfileModal();
+        renderAuth();
+      }
     }
 
     async function changePassword() {
