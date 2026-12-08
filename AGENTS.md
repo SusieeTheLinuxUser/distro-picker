@@ -26,6 +26,7 @@ DistroPicker: a quiz that recommends a Linux distro, plus Explore (distro cards)
 | `favicon.png`, `preview.png` | Icon and social preview image. |
 | `CNAME`, `robots.txt`, `sitemap.xml` | Pages domain and SEO. |
 | `.mcp.json` | Supabase MCP server for this project (`wyhsdixvfnemobdvwiai`). |
+| `supabase/migrations/` | Pending SQL fixes for the live Supabase project (see "Online features" below). **Not applied yet** — apply via the dashboard/CLI only after review. |
 
 ## Inside `index.html`
 
@@ -48,6 +49,7 @@ The main `<script>` near the bottom holds, in order:
 - Tables used: `votes`, `comments`, `profiles`; storage bucket `avatars`.
 - Sign-in is username + password, or passkey (`signInWithPasskey`). Login looks up the profile by username, then signs in with `<user id>@distropicker.local`. Sign-up sends a random `@distropicker.local` email. Whatever maps that to the user id lives in Supabase, not in this repo.
 - The database schema and security rules (RLS) also live only in Supabase. Use the MCP server in `.mcp.json` to look.
+- Database-side audit fixes (2026-12-07 deep audit) are written as additive, re-runnable SQL files in `supabase/migrations/`, each with a header saying what it does and how to roll back. They are **not applied** to the live project yet. The client code in `index.html` deliberately works both before and after they are applied (e.g. it still sends `username`/`voted_at`, which the server-side triggers then overwrite).
 
 **Offline behaviour (PR #13):** if the Supabase script is blocked or fails, `supabaseClient` is `null`. The quiz, Explore, Wiki, navigation and tooltips render first; `initAuth` and `loadVotes` run afterwards inside their own `try` and skip Supabase when there's no client. The distro modal still opens without comments. Sign-in, vote and comment buttons still need Supabase (the static Log In / Sign Up buttons alert via `openAuthModal` when the client is null).
 
