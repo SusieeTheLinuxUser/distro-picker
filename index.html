@@ -1180,7 +1180,7 @@
             <input id="profileAvatarFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange="handleAvatarFileSelect(event)" style="flex: 1; color: var(--text-secondary); font-size: 0.85rem;">
           </div>
           <span id="profileAvatarStatus" aria-live="polite" style="font-size: 0.8rem; color: var(--text-secondary);"></span>
-          <input id="profileAvatarUrl" type="text" aria-label="Avatar image URL" placeholder="...or paste an image URL" style="width: 100%; margin-top: 0.5rem; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-family: 'Outfit', sans-serif;">
+          <input id="profileAvatarUrl" type="text" aria-label="Avatar image URL" placeholder="...or paste an https:// image URL" style="width: 100%; margin-top: 0.5rem; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-family: 'Outfit', sans-serif;">
         </div>
         <button class="btn btn-primary" onclick="saveProfile()">Save Changes</button>
 
@@ -1841,6 +1841,10 @@
       }
     ];
 
+    // GPU vendor labels (audit L3). Declared with the data so the parse-time startup render
+    // (share links call showResults immediately) can already use them.
+    const gpuLabels = { nvidia: 'NVIDIA', amd: 'AMD', intel: 'Intel' };
+
     // Supabase
     // Created in the DOMContentLoaded handler below (the CDN script is deferred, so it has
     // run by then). Null when the Supabase script is blocked or fails to load: the quiz
@@ -1978,11 +1982,8 @@
         if (refreshDistroModal && distroModal.classList.contains('active')) {
           const modalDistroName = document.getElementById('distroModalTitle')?.textContent;
           if (modalDistroName) {
-            const inputBefore = document.getElementById('commentInput');
-            const rendered = await showDistroModal(modalDistroName);
-            const draft = commentDraftToRestore(rendered === true, inputBefore ? inputBefore.value : '');
-            const inputAgain = document.getElementById('commentInput');
-            if (inputAgain && draft) inputAgain.value = draft;
+            // showDistroModal preserves any draft typed meanwhile itself.
+            await showDistroModal(modalDistroName);
           }
         }
 
@@ -2024,7 +2025,8 @@
               .eq('user_id', currentUser.id)
               .order('voted_at', { ascending: false })
               .limit(1);
-            if (!own.error && own.data && own.data[0]) {
+            if (own.error) throw own.error; // failed read must not look like "no vote"
+            if (own.data && own.data[0]) {
               mine = { distro: own.data[0].distro, date: own.data[0].voted_at };
             }
           }
@@ -3159,12 +3161,13 @@
       if (requestId !== distroModalRequest) return false;
       if (error) console.error('DistroMatch: could not load comments', error);
 
-      // Keep a comment draft typed while the query was in flight.
+      // Keep the comment draft typed while the query was in flight; this refresh is the
+      // single owner of the draft (callers must not restore it again from a detached textarea).
       const inputBefore = document.getElementById('commentInput');
-      const draft = inputBefore ? inputBefore.value : '';
       renderDistroModal(distro, distroName, data || [], 'ready', !!error, commentsSkipped);
       showModalEl('distroModal'); // already active, so no second opener is recorded
       setupTooltips();
+      const draft = commentDraftToRestore(true, inputBefore ? inputBefore.value : '');
       const inputAgain = document.getElementById('commentInput');
       if (inputAgain && draft) inputAgain.value = draft;
       return true;
@@ -3218,11 +3221,8 @@
         if (!distroModal.classList.contains('active')) return;
         // Don't repaint a different distro the user opened while the post was in flight.
         if (distroModal.querySelector('#distroModalTitle')?.textContent !== distroName) return;
-        const rendered = await showDistroModal(distroName);
-        // Read the old textarea after the wait so edits made during the comments read survive.
-        const draft = commentDraftToRestore(rendered === true, input.value);
-        const again = document.getElementById('commentInput');
-        if (again && draft) again.value = draft;
+        // showDistroModal preserves the draft typed during the refresh itself.
+        await showDistroModal(distroName);
       } finally {
         postingComment = false;
       }
@@ -3258,6 +3258,10 @@
       return s.replace(/\\/g, '\\\\').replace(/[%_]/g, '\\$&');
     }
 
+    // Bumped on every auth state event; a profile load from an older generation must not
+    // commit currentUser (e.g. SIGNED_IN pending when SIGNED_OUT arrives in another tab).
+    let authGeneration = 0;
+
     async function initAuth() {
       if (!supabaseClient) return;
       const { data: { session } } = await supabaseClient.auth.getSession();
@@ -3268,23 +3272,27 @@
       // Keep every open tab in sync: a sign-out or an expired refresh token in another
       // tab must not leave this one showing a signed-in user (audit L12).
       supabaseClient.auth.onAuthStateChange((event, session) => {
+        const generation = ++authGeneration;
+        const isCurrent = () => generation === authGeneration;
         if (event === 'SIGNED_OUT' || !session) {
           if (!currentUser) return;
           currentUser = null;
           lastVote = null;
           renderAuth();
-          loadVotes().then(ok => { if (ok !== false) renderLeaderboard(); });
+          loadVotes().then(ok => { if (ok !== false && isCurrent()) renderLeaderboard(); });
         } else if (event === 'SIGNED_IN' && session) {
-          loadProfile(session.user.id).then(() => {
+          loadProfile(session.user.id, isCurrent).then(() => {
+            if (!isCurrent()) return;
             renderAuth();
-            loadVotes().then(ok => { if (ok !== false) renderLeaderboard(); });
+            loadVotes().then(ok => { if (ok !== false && isCurrent()) renderLeaderboard(); });
           });
         }
       });
     }
 
-    async function loadProfile(userId) {
+    async function loadProfile(userId, isCurrent) {
       const { data, error } = await supabaseClient.from('profiles').select('username, avatar_url').eq('id', userId).single();
+      if (isCurrent && !isCurrent()) return; // superseded by a newer auth event
       if (error) console.error('DistroMatch: could not load profile', error);
       if (data) {
         currentUser = { id: userId, username: data.username, avatar_url: data.avatar_url };
@@ -3411,6 +3419,11 @@
 
       if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
         announceProfileError('Username must be 3-20 characters: letters, numbers, underscores only.');
+        return;
+      }
+      // The server-side constraint (supabase/migrations) only allows https avatar URLs.
+      if (avatarUrl && !/^https:\/\//i.test(avatarUrl)) {
+        announceProfileError('Avatar URL must start with https:// (other schemes are rejected).');
         return;
       }
 
@@ -3623,7 +3636,6 @@
     }
 
     // GPU vendor labels (audit L3: 'nvidia' renders as 'NVIDIA', not 'Nvidia')
-    const gpuLabels = { nvidia: 'NVIDIA', amd: 'AMD', intel: 'Intel' };
     function gpuLabel(g) {
       return gpuLabels[g] || capitalizeFirst(g);
     }

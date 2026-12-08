@@ -4,7 +4,8 @@
 --   1. CHECK constraint so public.profiles.username matches the client rule
 --      ^[A-Za-z0-9_]{3,20}$ (the rule was previously enforced only in the browser).
 --   2. CHECK constraint so avatar_url is either NULL or an https:// URL (blocks
---      http:// tracking URLs set through the API).
+--      http:// tracking URLs set through the API). The client (saveProfile) now also
+--      validates the scheme before submitting and shows an https-specific error.
 --   Both are added NOT VALID and validated by separate trailing VALIDATE statements,
 --   so installing them does not scan existing rows under a write-blocking lock; new
 --   writes are constrained immediately and validation can be deferred to a

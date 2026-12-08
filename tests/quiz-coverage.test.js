@@ -34,7 +34,9 @@ const logic = new Function(
   dataSrc + '\n' + scoringSrc + '\nreturn { distros, quizQuestions, calculateRecommendation, calculateAlternatives };'
 )(answers);
 const { distros, quizQuestions, calculateRecommendation } = logic;
-const utils = new Function(utilSrc + '\nreturn { capitalizeFirst, gpuLabel, relativeLuminance, contrastRatio, textColorOn, darkenForWhiteText, initialAvatarSvg };')();
+// gpuLabels lives with the data (before the parse-time startup render), the rest of the
+// helpers after capitalizeFirst — combine both slices for the utils factory.
+const utils = new Function('answers', dataSrc + '\n' + utilSrc + '\nreturn { capitalizeFirst, gpuLabel, relativeLuminance, contrastRatio, textColorOn, darkenForWhiteText, initialAvatarSvg };')({});
 
 function setAnswers(obj) {
   for (const k of Object.keys(answers)) delete answers[k];
@@ -125,6 +127,16 @@ test('audit L2: an advanced distro is heavily penalized for beginners', () => {
   setAnswers({ 1: 'beginner', 2: 'desktop', 3: 'none', 4: '8gb', 5: 'no', 6: 'any', 7: 'any', 8: 'any', 9: 'server' });
   const pick = calculateRecommendation();
   assert.notEqual(pick.difficulty, 'advanced', `beginner got advanced pick ${pick.name}`);
+});
+
+test('gpuLabels is declared before the parse-time startup render (regression, PR #39 review)', () => {
+  // On a fresh load with a share hash, the init block calls renderQuestion() -> showResults()
+  // -> gpuLabel() while the script is still evaluating, so the const must already be initialized.
+  const initIdx = js.indexOf('// Initialize');
+  const labelsIdx = js.indexOf('const gpuLabels');
+  assert.ok(labelsIdx !== -1, 'const gpuLabels not found');
+  assert.ok(initIdx !== -1, '// Initialize marker not found');
+  assert.ok(labelsIdx < initIdx, 'gpuLabels must be declared before the startup render block');
 });
 
 test('audit L3: gpuLabel renders vendor names correctly', () => {
