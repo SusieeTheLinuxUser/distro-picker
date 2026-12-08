@@ -276,7 +276,7 @@ test('compareRows: one row per field, one value per known distro, unknown names 
   const byLabel = Object.fromEntries(rows.map(r => [r.label, r.values]));
   assert.deepEqual(byLabel['Base'], ['Debian', 'Debian', 'Arch']);
   assert.deepEqual(byLabel['Release'], ['Stable', 'Stable', 'Rolling']);
-  assert.deepEqual(byLabel['GPU support'], ['Nvidia, Amd, Intel', 'Nvidia, Amd, Intel', 'Nvidia, Amd, Intel']);
+  assert.deepEqual(byLabel['GPU support'], ['NVIDIA, AMD, Intel', 'NVIDIA, AMD, Intel', 'NVIDIA, AMD, Intel']);
   assert.deepEqual(byLabel['RAM recommended'], ['8GB', '4GB', '4GB']);
   assert.equal(byLabel['Bootloader'].every(v => typeof v === 'string' && v.length > 0), true);
 

@@ -6,7 +6,7 @@ Handoff notes for anyone (human or agent) working on this repo.
 
 - `dev` is the default branch. Branch from `origin/dev` and open PRs into `dev` (`gh pr create --base dev`).
 - `main` is prod: GitHub Pages builds distropicker.com from it, so a merge to `main` is a deploy. A release is a PR from `dev` into `main`, merged with a merge commit.
-- Both branches are protected by the ruleset "Protect dev and prod": no deletion, no force push, changes only through a PR. There is no CI.
+- Both branches are protected by the ruleset "Protect dev and prod": no deletion, no force push, changes only through a PR. PRs into `dev`/`main` run the node tests via `.github/workflows/tests.yml` (there is no deploy workflow).
 - Nothing else lives on GitHub: delete a feature branch once its PR is merged (`gh pr merge --delete-branch`). Never pass `--delete-branch` on a release PR (`dev` into prod): its head branch is `dev`.
 
 ## What it is
@@ -14,7 +14,7 @@ Handoff notes for anyone (human or agent) working on this repo.
 DistroPicker: a quiz that recommends a Linux distro, plus Explore (distro cards), a Wiki of terms, an install guide and a community leaderboard with comments.
 
 - Live at **https://distropicker.com** (`CNAME`).
-- Hosted on GitHub Pages, built from `main` at `/` (no Actions workflow). A merge to `main` is a deploy.
+- Hosted on GitHub Pages, built from `main` at `/` (no deploy workflow; the only Actions workflow runs the tests on PRs).
 - Public repo, MIT license.
 
 ## Files
@@ -27,6 +27,8 @@ DistroPicker: a quiz that recommends a Linux distro, plus Explore (distro cards)
 | `CNAME`, `robots.txt`, `sitemap.xml` | Pages domain and SEO. |
 | `.mcp.json` | Supabase MCP server for this project (`wyhsdixvfnemobdvwiai`). |
 | `supabase/migrations/` | Pending SQL fixes for the live Supabase project (see "Online features" below). **Not applied yet** — apply via the dashboard/CLI only after review. |
+| `tests/` | Node tests (`node --test tests/*.test.js`); run on every PR via `.github/workflows/tests.yml`. |
+| `.github/workflows/tests.yml` | PR workflow running the node tests. |
 
 ## Inside `index.html`
 
@@ -40,7 +42,7 @@ The main `<script>` near the bottom holds, in order:
 - The signed-out Log In / Sign Up buttons are static HTML in `#authContainer` (identical to what `renderAuth()` renders when logged out) so first paint already has the final nav height; `renderAuth()` re-renders the container after the session check.
 - Quiz: `renderQuestion`, `selectOption`, `showResults`, `generateExplanation`.
 - Share links & compare (`// Share links & compare` … `// Share & compare UI`): `buildShareHash`/`parseShareHash` encode a result as `#r=<distro-slug>&a=<one base-36 option-index char per question, '-' = unanswered>`. On load, `applyShareHash()` validates the hash (slug whitelist against `distros`, answers against `quizQuestions` options — never injected as HTML), recomputes the result from valid answers, or falls back to showing just the `r` distro. The results page has a "Copy Share Link" button and compare checkboxes (2–3 distros) that open `#compareModal` with a `compareRows()` table (base, release, desktop, difficulty, bootloader, GPU support, RAM). `applyShareHash()` activates the Quiz section (`activateSection('quiz')`, shared with the nav buttons); a distro-only hash clears `answers` so stale answers can't override the pinned distro, and the copied link uses `shareUrlBase()` — the page's own origin on HTTP(S), `https://distropicker.com/` on `file:` pages.
-- **Scoring:** `calculateRecommendation()` adds points per distro for each answer (experience, device, GPU, RAM, immutable, base, desktop, release, use case) and picks the highest. On a tie the **later** distro in the array wins (`reduce` with `>`). `calculateAlternatives()` takes the first 3 distros with the same base or difficulty, padding with any other eligible distro when fewer than 3 match.
+- **Scoring:** `calculateRecommendation()` adds points per distro for each answer (experience, device, GPU, RAM, immutable, base, desktop, release, use case) and picks the highest. Ties are broken by **score detail** (how many rules awarded points), then by the distro's `popularity` rank, then by name — never by array position. A missing answer (partial share link) counts as no preference and awards no points. `calculateAlternatives()` takes the first 3 distros with the same base or difficulty, padding with any other eligible distro when fewer than 3 match.
 - Leaderboard (`loadVotes`, `voteForDistro`, `renderLeaderboard`): one vote per user, changeable every 6 months.
 - Distro modal with comments, auth, profile, passkeys, avatar upload.
 
@@ -55,7 +57,7 @@ The main `<script>` near the bottom holds, in order:
 
 ## Testing locally
 
-- Tests: `node --test tests/*.test.js` (Node built-ins only). `tests/logic.test.js` slices code out of `index.html` by markers (`const wikiTerms`, `// Supabase`, `function restartQuiz`, `async function voteForDistro`, `// Form errors`, `// Close any open modal`), so keep those in place or update the test. `tests/share-compare.test.js` slices the share/compare helpers by the markers `// Share links & compare` and `// Share & compare UI` (plus `function capitalizeFirst` → `function escapeHtml`), so keep those in place too.
+- `tests/logic.test.js` slices code out of `index.html` by markers (`const wikiTerms`, `// Supabase`, `function restartQuiz`, `async function voteForDistro`, `// Form errors`, `// Close any open modal`), so keep those in place or update the test. `tests/share-compare.test.js` slices the share/compare helpers by the markers `// Share links & compare` and `// Share & compare UI` (plus `function capitalizeFirst` → `function escapeHtml`), so keep those in place too. `tests/quiz-coverage.test.js` (quiz tie-breaks, 216k-combo coverage, contrast helpers) slices `const wikiTerms` → `// Supabase`, `function matchesImmutablePreference` → `function restartQuiz`, and `function capitalizeFirst` → `// Form errors`. `tests/migrations.test.js` checks the SQL files in `supabase/migrations/`.
 - Quiz, Explore and Wiki: just open `index.html` in a browser.
 - With a server (needed for passkeys): `python3 -m http.server` (or `npx serve -l 8000`), then http://localhost:8000.
 - Syntax check: pull the inline script out and run `node --check` on it.
@@ -87,7 +89,7 @@ Change `answers` (values come from `quizQuestions` options). This relies on the 
 - Immutable preference answers are hard constraints: `yes` only recommends immutable distros, `no` only traditional distros, and `unsure` keeps the full pool. Server/headless only recommends distros marked for server use.
 - Quiz question changes move keyboard focus to the new heading; section navigation returns to the top of the page. Background audio starts only after the user unmutes it.
 - When adding a distro, fill every field the scoring reads, or it silently scores low.
-- A `desktop` value outside the quiz options (Pop!_OS is `'cosmic'` since 24.04) only matches the "No preference" answer. That's on purpose.
+- A `desktop` value outside the quiz options (Pop!_OS is `'cosmic'` since 24.04) only matches the "No preference" answer. That's on purpose — except distros with `desktopMatches` (elementary OS `'pantheon'` also matches a GNOME answer).
 - openSUSE-based distros (Tumbleweed, Regata OS) use `base: 'independent'`; the quiz has no openSUSE option.
 - Distro links rot: Fedora's atomic desktops moved to `fedoraproject.org/atomic-desktops/…`, and `regataos.com` was taken over by a spam site (real one is `regataos.com.br`). Re-check links with `curl -L` now and then.
 - Modal focus: `showModalEl` records the opener only when the modal is closed, so re-rendering an open modal (post/delete comment calls `showDistroModal` again) is safe. Don't remove that guard, or Esc sends focus to `<body>`.

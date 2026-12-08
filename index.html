@@ -780,11 +780,15 @@
     .user-info {
       display: flex;
       align-items: center;
+      flex-wrap: wrap; /* phones: the row wraps instead of clipping Logout (audit M7) */
+      justify-content: center;
       gap: 1rem;
       padding: 0.5rem 1rem;
       background: var(--bg-secondary);
       border-radius: 8px;
       border: 1px solid var(--border-color);
+      max-width: 100%;
+      min-width: 0;
     }
 
     .user-avatar {
@@ -883,14 +887,21 @@
         font-size: 2.5rem;
       }
 
+      /* Don't let the sticky nav eat a quarter of a phone screen, and don't draw the
+         active underline across the wrapped second row (audit L6) */
       nav {
         gap: 0.5rem;
         flex-wrap: wrap;
+        position: static;
       }
 
       nav button {
         padding: 0.5rem 1rem;
         font-size: 0.9rem;
+      }
+
+      nav button.active::after {
+        display: none;
       }
 
       .question-card {
@@ -903,6 +914,15 @@
 
       .container {
         padding: 2rem 1rem;
+      }
+
+      /* Dialogs keep usable padding on phones (audit L7) */
+      .modal.active {
+        padding: 0.75rem;
+      }
+
+      .modal-content {
+        padding: 1.5rem;
       }
     }
   </style>
@@ -977,7 +997,7 @@
           <div style="background: var(--bg-secondary); padding: 1.5rem; border-radius: 12px; border-left: 4px solid var(--accent-primary);">
             <h4 style="color: var(--accent-primary); margin-bottom: 1rem;">📋 Instructions:</h4>
             <ol style="color: var(--text-secondary); line-height: 2; padding-left: 1.5rem;">
-              <li><strong>Download Ventoy:</strong> Visit <a href="https://www.ventoy.net" target="_blank" style="color: var(--accent-primary);">ventoy.net</a> and download for Windows, Linux, or Mac</li>
+              <li><strong>Download Ventoy:</strong> Visit <a href="https://www.ventoy.net" target="_blank" rel="noopener noreferrer" style="color: var(--accent-primary);">ventoy.net</a> and download for Windows, Linux, or Mac</li>
               <li><strong>Install to USB:</strong> Run Ventoy2Disk and select your USB drive (⚠️ This will erase all data!)</li>
               <li><strong>Copy ISO files:</strong> After installation, simply copy your Linux .iso files to the USB drive like normal files</li>
               <li><strong>Boot:</strong> Restart your computer and boot from USB - Ventoy will show a menu of all ISO files!</li>
@@ -1168,7 +1188,7 @@
 
         <div>
           <label for="profileNewPassword" style="font-size: 0.85rem; color: var(--text-secondary);">New Password</label>
-          <input id="profileNewPassword" type="password" placeholder="At least 6 characters" autocomplete="new-password" style="width: 100%; margin-top: 0.35rem; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-family: 'Outfit', sans-serif;">
+          <input id="profileNewPassword" type="password" placeholder="At least 8 characters" autocomplete="new-password" style="width: 100%; margin-top: 0.35rem; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-family: 'Outfit', sans-serif;">
         </div>
         <button class="btn btn-secondary" onclick="changePassword()">Change Password</button>
       </div>
@@ -1328,6 +1348,7 @@
     const distros = [
       {
         name: 'Fedora Silverblue',
+        popularity: 19, // tie-break rank, 1 = most popular (audit M5)
         base: 'fedora',
         immutable: true,
         release: 'semi',
@@ -1345,6 +1366,7 @@
       },
       {
         name: 'Ubuntu',
+        popularity: 1, // tie-break rank, 1 = most popular (audit M5)
         base: 'debian',
         immutable: false,
         release: 'stable',
@@ -1362,6 +1384,7 @@
       },
       {
         name: 'Linux Mint',
+        popularity: 2, // tie-break rank, 1 = most popular (audit M5)
         base: 'debian',
         immutable: false,
         release: 'stable',
@@ -1379,6 +1402,7 @@
       },
       {
         name: 'Manjaro',
+        popularity: 5, // tie-break rank, 1 = most popular (audit M5)
         base: 'arch',
         immutable: false,
         release: 'rolling',
@@ -1396,6 +1420,7 @@
       },
       {
         name: 'EndeavourOS',
+        popularity: 10, // tie-break rank, 1 = most popular (audit M5)
         base: 'arch',
         immutable: false,
         release: 'rolling',
@@ -1413,6 +1438,8 @@
       },
       {
         name: 'Pop!_OS',
+        nvidiaEase: 'auto', // NVIDIA driver setup: 'auto' or 'manual' (audit L4)
+        popularity: 7, // tie-break rank, 1 = most popular (audit M5)
         base: 'debian',
         immutable: false,
         release: 'stable',
@@ -1430,6 +1457,7 @@
       },
       {
         name: 'Fedora Workstation',
+        popularity: 6, // tie-break rank, 1 = most popular (audit M5)
         base: 'fedora',
         immutable: false,
         release: 'semi',
@@ -1447,6 +1475,8 @@
       },
       {
         name: 'Arch Linux',
+        nvidiaEase: 'manual', // NVIDIA driver setup: 'auto' or 'manual' (audit L4)
+        popularity: 4, // tie-break rank, 1 = most popular (audit M5)
         base: 'arch',
         immutable: false,
         release: 'rolling',
@@ -1464,6 +1494,7 @@
       },
       {
         name: 'Debian',
+        popularity: 3, // tie-break rank, 1 = most popular (audit M5)
         base: 'debian',
         immutable: false,
         release: 'stable',
@@ -1481,9 +1512,10 @@
       },
       {
         name: 'NixOS',
+        popularity: 24, // tie-break rank, 1 = most popular (audit M5)
         base: 'independent',
         immutable: true,
-        release: 'any',
+        release: 'stable', // 6-month stable channels; was 'any', which farmed +20 on every release answer (audit L2)
         desktop: 'any',
         difficulty: 'advanced',
         description: 'Declarative configuration, atomic upgrades, perfect reproducibility. Unique and powerful.',
@@ -1498,6 +1530,7 @@
       },
       {
         name: 'openSUSE Tumbleweed',
+        popularity: 8, // tie-break rank, 1 = most popular (audit M5)
         base: 'independent',
         immutable: false,
         release: 'rolling',
@@ -1515,6 +1548,7 @@
       },
       {
         name: 'Zorin OS',
+        popularity: 9, // tie-break rank, 1 = most popular (audit M5)
         base: 'debian',
         immutable: false,
         release: 'stable',
@@ -1522,7 +1556,7 @@
         difficulty: 'beginner',
         description: 'Windows-like UI, perfect for switchers from Windows. Beautiful and polished.',
         tags: ['Windows-like', 'Beginner', 'Beautiful', 'Modern'],
-        useCase: ['daily'],
+        useCase: ['daily', 'gaming'], // Zorin ships a gaming-focused edition
         website: 'https://zorin.com/os/',
         gpuSupport: ['nvidia', 'amd', 'intel'],
         laptopFriendly: true,
@@ -1532,6 +1566,8 @@
       },
       {
         name: 'Garuda Linux',
+        nvidiaEase: 'manual', // NVIDIA driver setup: 'auto' or 'manual' (audit L4)
+        popularity: 17, // tie-break rank, 1 = most popular (audit M5)
         base: 'arch',
         immutable: false,
         release: 'rolling',
@@ -1549,6 +1585,7 @@
       },
       {
         name: 'Fedora Kinoite',
+        popularity: 20, // tie-break rank, 1 = most popular (audit M5)
         base: 'fedora',
         immutable: true,
         release: 'semi',
@@ -1566,10 +1603,12 @@
       },
       {
         name: 'elementary OS',
+        popularity: 14, // tie-break rank, 1 = most popular (audit M5)
         base: 'debian',
         immutable: false,
         release: 'stable',
         desktop: 'pantheon',
+        desktopMatches: ['gnome'], // Pantheon is GNOME-like; lets elementary win GNOME answers (audit M4)
         difficulty: 'beginner',
         description: 'macOS-like experience. Beautiful Pantheon desktop. Curated app store.',
         tags: ['macOS-like', 'Beautiful', 'Curated', 'Simple'],
@@ -1583,6 +1622,8 @@
       },
       {
         name: 'CachyOS',
+        nvidiaEase: 'auto', // NVIDIA driver setup: 'auto' or 'manual' (audit L4)
+        popularity: 18, // tie-break rank, 1 = most popular (audit M5)
         base: 'arch',
         immutable: false,
         release: 'rolling',
@@ -1600,6 +1641,8 @@
       },
       {
         name: 'Nobara',
+        nvidiaEase: 'auto', // NVIDIA driver setup: 'auto' or 'manual' (audit L4)
+        popularity: 12, // tie-break rank, 1 = most popular (audit M5)
         base: 'fedora',
         immutable: false,
         release: 'semi',
@@ -1617,6 +1660,8 @@
       },
       {
         name: 'Bazzite',
+        nvidiaEase: 'auto', // NVIDIA driver setup: 'auto' or 'manual' (audit L4)
+        popularity: 15, // tie-break rank, 1 = most popular (audit M5)
         base: 'fedora',
         immutable: true,
         release: 'semi',
@@ -1634,6 +1679,7 @@
       },
       {
         name: 'Vanilla OS',
+        popularity: 21, // tie-break rank, 1 = most popular (audit M5)
         base: 'debian',
         immutable: true,
         release: 'stable',
@@ -1651,6 +1697,7 @@
       },
       {
         name: 'Tuxedo OS',
+        popularity: 16, // tie-break rank, 1 = most popular (audit M5)
         base: 'debian',
         immutable: false,
         release: 'stable',
@@ -1659,7 +1706,7 @@
         description: 'Ubuntu-based with KDE Plasma. Made by Tuxedo Computers, excellent hardware support especially for laptops.',
         tags: ['KDE', 'Laptop-optimized', 'User-friendly', 'Ubuntu'],
         useCase: ['daily'],
-        website: 'https://www.tuxedocomputers.com/os',
+        website: 'https://www.tuxedocomputers.com/en/TUXEDO-OS_1.tuxedo',
         gpuSupport: ['nvidia', 'amd', 'intel'],
         laptopFriendly: true,
         ramRecommended: '8gb',
@@ -1668,6 +1715,7 @@
       },
       {
         name: 'Solus',
+        popularity: 22, // tie-break rank, 1 = most popular (audit M5)
         base: 'independent',
         immutable: false,
         release: 'rolling',
@@ -1685,6 +1733,7 @@
       },
       {
         name: 'KDE neon',
+        popularity: 13, // tie-break rank, 1 = most popular (audit M5)
         base: 'debian',
         immutable: false,
         release: 'semi',
@@ -1702,6 +1751,7 @@
       },
       {
         name: 'Chimera Linux',
+        popularity: 26, // tie-break rank, 1 = most popular (audit M5)
         base: 'independent',
         immutable: false,
         release: 'rolling',
@@ -1709,7 +1759,7 @@
         difficulty: 'advanced',
         description: 'Modern Linux with FreeBSD userland. No systemd, uses Dinit. Unique and experimental.',
         tags: ['BSD', 'No-systemd', 'Experimental', 'Advanced'],
-        useCase: ['development'],
+        useCase: ['development', 'server'],
         website: 'https://chimera-linux.org/',
         gpuSupport: ['amd', 'intel'],
         laptopFriendly: false,
@@ -1719,6 +1769,7 @@
       },
       {
         name: 'MX Linux',
+        popularity: 11, // tie-break rank, 1 = most popular (audit M5)
         base: 'debian',
         immutable: false,
         release: 'stable',
@@ -1736,6 +1787,7 @@
       },
       {
         name: 'Regata OS',
+        popularity: 23, // tie-break rank, 1 = most popular (audit M5)
         base: 'independent',
         immutable: false,
         release: 'semi',
@@ -1753,6 +1805,7 @@
       },
       {
         name: 'Void Linux',
+        popularity: 25, // tie-break rank, 1 = most popular (audit M5)
         base: 'independent',
         immutable: false,
         release: 'rolling',
@@ -1770,6 +1823,7 @@
       },
       {
         name: 'Qubes OS',
+        popularity: 27, // tie-break rank, 1 = most popular (audit M5)
         base: 'independent',
         immutable: false,
         release: 'stable',
@@ -1950,14 +2004,37 @@
         return true;
       }
       try {
-        const { data, error } = await supabaseClient.from('votes').select('*');
-        if (seq !== votesLoadSeq) return null;
-        if (error) {
-          console.error('DistroMatch: could not load votes', error);
-          votesLoaded = false;
-          return false;
+        // Counts come from the public aggregate view when it exists (audit L14: page
+        // views stop downloading every vote row). Until that migration is applied the
+        // view is missing, so fall back to reading the raw rows like before.
+        const countsRes = await supabaseClient.from('vote_counts').select('distro, votes');
+        let snapshot;
+        if (!countsRes.error && Array.isArray(countsRes.data)) {
+          const counts = {};
+          for (const row of countsRes.data) {
+            if (row && typeof row.distro === 'string' && row.distro) {
+              counts[row.distro] = (counts[row.distro] || 0) + (Number(row.votes) || 0);
+            }
+          }
+          let mine = null;
+          if (currentUser) {
+            const own = await supabaseClient
+              .from('votes')
+              .select('distro, voted_at')
+              .eq('user_id', currentUser.id)
+              .order('voted_at', { ascending: false })
+              .limit(1);
+            if (!own.error && own.data && own.data[0]) {
+              mine = { distro: own.data[0].distro, date: own.data[0].voted_at };
+            }
+          }
+          snapshot = { votes: counts, lastVote: mine };
+        } else {
+          const { data, error } = await supabaseClient.from('votes').select('*');
+          if (error) throw error;
+          snapshot = applyVotesSnapshot(data, currentUser && currentUser.id);
         }
-        const snapshot = applyVotesSnapshot(data, currentUser && currentUser.id);
+        if (seq !== votesLoadSeq) return null;
         votes = snapshot.votes;
         lastVote = snapshot.lastVote;
         votesLoaded = true;
@@ -2156,7 +2233,7 @@
     function renderQuestion(focusQuestion = false) {
       try {
         if (currentQuestion >= quizQuestions.length) {
-          showResults();
+          showResults(focusQuestion);
           return;
         }
 
@@ -2237,7 +2314,9 @@
       }
     }
 
-    function showResults() {
+    // focusResult is false when the results come from a share link on page load, so
+    // opening a shared link does not steal focus and scroll (audit L16).
+    function showResults(focusResult = false) {
       // A share link without valid answers pins the result to that distro; otherwise recompute from the answers.
       const recommended = (sharedResultName && distros.find(d => d.name === sharedResultName)) || calculateRecommendation();
       lastResultName = recommended.name;
@@ -2247,9 +2326,11 @@
       // Generate explanation
       const explanation = generateExplanation(recommended);
 
-      // Check for NVIDIA compatibility warnings
+      // Check for NVIDIA compatibility warnings: no NVIDIA support, or manual driver
+      // setup (audit L4 - the warning used to be unreachable because scoring kept
+      // non-NVIDIA distros out of the result)
       let nvidiaWarning = '';
-      if (gpu === 'nvidia' && !recommended.gpuSupport.includes('nvidia')) {
+      if (gpu === 'nvidia' && (!recommended.gpuSupport.includes('nvidia') || recommended.nvidiaEase === 'manual')) {
         nvidiaWarning = `
           <div style="background: rgba(255, 0, 110, 0.15); border: 2px solid var(--accent-tertiary); border-radius: 12px; padding: 1.5rem; margin-top: 2rem;">
             <h4 style="color: var(--accent-tertiary); margin-bottom: 0.5rem;">⚠️ NVIDIA GPU Notice</h4>
@@ -2265,6 +2346,13 @@
 
       // Use brand color for styling
       const brandColor = recommended.brandColor || '#00ff88';
+      // WCAG AA: dark text on light brand colors, white on dark ones; if even white is
+      // below 4.5:1 on this brand color, darken the button background until it passes
+      // (audit M6)
+      const brandText = textColorOn(brandColor);
+      const visitBg = brandText === '#ffffff' && contrastRatio(brandColor, '#ffffff') < 4.5
+        ? darkenForWhiteText(brandColor)
+        : brandColor;
       
       const html = `
         <div class="result-card" style="border-color: ${brandColor}; box-shadow: 0 12px 40px ${brandColor}33;">
@@ -2293,7 +2381,7 @@
               </div>
               <div class="detail-item" style="border-left-color: ${brandColor};">
                 <div class="detail-label">GPU Support</div>
-                <div class="detail-value">${recommended.gpuSupport.map(g => capitalizeFirst(g)).join(', ')}</div>
+                <div class="detail-value">${recommended.gpuSupport.map(gpuLabel).join(', ')}</div>
               </div>
               <div class="detail-item" style="border-left-color: ${brandColor};">
                 <div class="detail-label">Recommended RAM</div>
@@ -2321,7 +2409,7 @@
             </div>
 
             <div style="margin-top: 2rem;">
-              <a href="${recommended.website}" target="_blank" class="btn btn-primary" style="background: linear-gradient(135deg, ${brandColor}, ${brandColor}dd);">Visit Website →</a>
+              <a href="${recommended.website}" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="background: linear-gradient(135deg, ${visitBg}, ${visitBg}dd); color: ${brandText};">Visit Website →</a>
               <button class="btn btn-secondary" id="shareBtn" onclick="shareResult(this)" style="margin-left: 1rem;">Copy Share Link</button>
               <button class="btn btn-secondary" onclick="restartQuiz()" style="margin-left: 1rem;">Start Over</button>
             </div>
@@ -2361,7 +2449,7 @@
       progressBar.setAttribute('aria-valuenow', String(quizQuestions.length));
       progressBar.setAttribute('aria-valuetext', 'Quiz complete');
       document.getElementById('quizAnnouncer').textContent = `Recommended distro: ${recommended.name}`;
-      document.getElementById('quizResultTitle').focus();
+      if (focusResult) document.getElementById('quizResultTitle').focus();
     }
 
     function generateExplanation(distro) {
@@ -2387,6 +2475,9 @@
       } else if (experience === 'advanced' && distro.difficulty === 'advanced') {
         reasons.push(`<strong>Built for experts:</strong> ${distro.name} offers maximum control and customization for advanced users who know what they're doing.`);
       }
+      if (experience === 'beginner' && distro.difficulty === 'advanced') {
+        reasons.push(`<strong>Heads-up:</strong> ${distro.name} is an advanced distro and can be frustrating as a first Linux experience - consider the alternatives below for a gentler start.`);
+      }
 
       // Hardware compatibility
       if (deviceType === 'laptop' && distro.laptopFriendly) {
@@ -2397,8 +2488,10 @@
 
       // GPU support
       if (gpu === 'nvidia' && distro.gpuSupport.includes('nvidia')) {
-        if (distro.name === 'Bazzite' || distro.name === 'Nobara' || distro.name === 'Pop!_OS') {
-          reasons.push(`<strong>Excellent NVIDIA support:</strong> ${distro.name} has exceptional out-of-the-box NVIDIA driver support - no manual setup needed!`);
+        if (distro.nvidiaEase === 'auto') {
+          reasons.push(`<strong>Excellent NVIDIA support:</strong> ${distro.name} installs the NVIDIA driver automatically - no manual setup needed!`);
+        } else if (distro.nvidiaEase === 'manual') {
+          reasons.push(`<strong>NVIDIA with manual setup:</strong> ${distro.name} supports NVIDIA GPUs, but the driver needs manual installation and configuration.`);
         } else {
           reasons.push(`<strong>NVIDIA compatible:</strong> ${distro.name} supports NVIDIA GPUs, though some setup may be required.`);
         }
@@ -2484,79 +2577,93 @@
       const useCase = answers[9];
 
       let scores = {};
-      
+      // How many scoring rules awarded points ("score detail"), used to break ties
+      // before the popularity rank (audit M5).
+      let details = {};
+
       distros.filter(matchesImmutablePreference).filter(matchesServerPreference).forEach(distro => {
         let score = 0;
+        let detail = 0;
+        const add = (points) => { score += points; if (points > 0) detail++; };
 
         // Experience level matching
-        if (experience === 'beginner' && distro.difficulty === 'beginner') score += 30;
-        if (experience === 'some' && (distro.difficulty === 'beginner' || distro.difficulty === 'some')) score += 25;
-        if (experience === 'intermediate' && distro.difficulty !== 'beginner') score += 20;
-        if (experience === 'advanced' && distro.difficulty === 'advanced') score += 25;
-        if (experience === 'beginner' && distro.difficulty === 'advanced') score -= 30;
+        if (experience === 'beginner' && distro.difficulty === 'beginner') add(30);
+        if (experience === 'some' && (distro.difficulty === 'beginner' || distro.difficulty === 'some')) add(25);
+        if (experience === 'intermediate' && distro.difficulty !== 'beginner') add(20);
+        if (experience === 'advanced' && distro.difficulty === 'advanced') add(25);
+        if (experience === 'beginner' && distro.difficulty === 'advanced') score -= 60; // advanced distros are a bad beginner pick (audit L2)
 
         // Hardware type - strongly favor laptop-friendly distros for laptop users
-        if (deviceType === 'laptop' && distro.laptopFriendly) score += 35;
+        if (deviceType === 'laptop' && distro.laptopFriendly) add(35);
         if (deviceType === 'laptop' && !distro.laptopFriendly) score -= 20;
-        if (deviceType === 'desktop' && !distro.laptopFriendly) score += 10;
-        if (deviceType === 'both' && distro.laptopFriendly) score += 15;
+        if (deviceType === 'desktop' && !distro.laptopFriendly) add(10);
+        if (deviceType === 'both' && distro.laptopFriendly) add(15);
 
         // GPU support - CRITICAL for NVIDIA users
         if (gpu === 'nvidia') {
           if (distro.gpuSupport.includes('nvidia')) {
-            score += 50; // Big bonus for NVIDIA support
-            // Extra bonus for distros known for excellent NVIDIA support
-            if (distro.name === 'Bazzite' || distro.name === 'Nobara' || distro.name === 'Pop!_OS') {
-              score += 30;
-            }
+            add(50); // Big bonus for NVIDIA support
+            // Extra bonus for distros that set the NVIDIA driver up automatically
+            if (distro.nvidiaEase === 'auto') add(30);
           } else {
             score -= 40; // Heavy penalty for lack of NVIDIA support
           }
         }
-        if (gpu === 'amd' && distro.gpuSupport.includes('amd')) score += 20;
-        if (gpu === 'intel' && distro.gpuSupport.includes('intel')) score += 15;
+        if (gpu === 'amd' && distro.gpuSupport.includes('amd')) add(20);
+        if (gpu === 'intel' && distro.gpuSupport.includes('intel')) add(15);
 
         // RAM-based recommendations
         if (ram === '4gb') {
-          if (distro.ramRecommended === '4gb') score += 30;
+          if (distro.ramRecommended === '4gb') add(30);
           if (distro.ramRecommended === '16gb') score -= 25; // Penalize heavy distros
         }
         if (ram === '8gb') {
-          if (distro.ramRecommended === '8gb') score += 20;
-          if (distro.ramRecommended === '4gb') score += 10; // Lightweight is still good
+          if (distro.ramRecommended === '8gb') add(20);
+          if (distro.ramRecommended === '4gb') add(10); // Lightweight is still good
         }
         if (ram === '16gb') {
-          if (distro.ramRecommended === '16gb') score += 15;
+          if (distro.ramRecommended === '16gb') add(15);
           // Any distro works with 16GB
         }
 
         // Immutable preference
-        if (wantsImmutable === 'yes' && distro.immutable) score += 40;
-        if (wantsImmutable === 'no' && !distro.immutable) score += 20;
-        if (wantsImmutable === 'unsure') score += 10;
+        if (wantsImmutable === 'yes' && distro.immutable) add(40);
+        if (wantsImmutable === 'no' && !distro.immutable) add(20);
+        if (wantsImmutable === 'unsure') add(10);
 
         // Base matching
-        if (base !== 'any' && base === distro.base) score += 80;
+        if (base && base !== 'any' && base === distro.base) add(80);
 
-        // Desktop matching
-        if (desktop !== 'any') {
-          if (desktop === distro.desktop) score += 30;
-          else if (distro.desktop === 'any') score += 15;
+        // Desktop matching (a missing answer in a partial share link counts as no
+        // preference, so it must not award the 'any'-desktop bonus - audit L1)
+        if (desktop && desktop !== 'any') {
+          if (desktop === distro.desktop || (distro.desktopMatches || []).includes(desktop)) add(30);
+          else if (distro.desktop === 'any') add(15);
         }
 
-        // Release type
-        if (release !== 'any') {
-          if (release === distro.release) score += 40;
-          else if (distro.release === 'any') score += 20;
+        // Release type (same missing-answer rule - audit L1)
+        if (release && release !== 'any') {
+          if (release === distro.release) add(40);
+          else if (distro.release === 'any') add(20);
         }
 
         // Use case
-        if (distro.useCase.includes(useCase)) score += 20;
+        if (distro.useCase.includes(useCase)) add(20);
 
         scores[distro.name] = score;
+        details[distro.name] = detail;
       });
 
-      const topDistro = Object.keys(scores).reduce((a, b) => scores[a] > scores[b] ? a : b);
+      // Highest score wins. Ties are broken by score detail, then by popularity rank,
+      // then by name - never by array position (audit M5).
+      const topDistro = Object.keys(scores).reduce((a, b) => {
+        if (scores[b] !== scores[a]) return scores[b] > scores[a] ? b : a;
+        if (details[b] !== details[a]) return details[b] > details[a] ? b : a;
+        const pa = (distros.find(d => d.name === a) || {}).popularity ?? 999;
+        const pb = (distros.find(d => d.name === b) || {}).popularity ?? 999;
+        if (pa !== pb) return pa < pb ? a : b;
+        return a.localeCompare(b) <= 0 ? a : b;
+      });
       return distros.find(d => d.name === topDistro);
     }
 
@@ -2660,7 +2767,7 @@
       { key: 'desktop', label: 'Desktop', format: v => capitalizeFirst(v) },
       { key: 'difficulty', label: 'Difficulty', format: v => capitalizeFirst(v) },
       { key: 'bootloader', label: 'Bootloader', format: v => v },
-      { key: 'gpuSupport', label: 'GPU support', format: v => v.map(capitalizeFirst).join(', ') },
+      { key: 'gpuSupport', label: 'GPU support', format: v => v.map(gpuLabel).join(', ') },
       { key: 'ramRecommended', label: 'RAM recommended', format: v => v.toUpperCase() }
     ];
 
@@ -2940,25 +3047,9 @@
     // The user the rendered distro modal was built for (null = signed out at render time);
     // the startup handler refreshes the modal when this no longer matches currentUser.
     let distroModalRenderedUserId = null;
-    async function showDistroModal(distroName) {
-      const distro = distros.find(d => d.name === distroName);
-      if (!distro) return false;
-      const requestId = ++distroModalRequest;
-      // Whether this render skips the comments query (client not created yet).
-      const commentsSkipped = !supabaseClient;
-
-      const { data, error } = (await supabaseClient
-        ?.from('comments')
-        .select('*')
-        .eq('distro', distroName)
-        .order('created_at', { ascending: false })
-        .limit(100)) ?? {};
-      if (requestId !== distroModalRequest) return false;
-      distroModalCommentsSkipped = commentsSkipped;
-      distroModalRenderedUserId = currentUser ? currentUser.id : null;
-      if (error) console.error('DistroMatch: could not load comments', error);
-      const distroComments = data || [];
-
+    // Renders the distro dialog body. commentsState 'loading' shows a placeholder; the
+    // dialog opens immediately and the comments stream in afterwards (audit L13).
+    function renderDistroModal(distro, distroName, distroComments, commentsState, commentsError, commentsSkipped) {
       // Add wiki tooltips to bootloader text
       let bootloaderDisplay = distro.bootloader || 'GRUB';
       bootloaderDisplay = bootloaderDisplay
@@ -2990,7 +3081,7 @@
           </div>
           <div class="detail-item">
             <div class="detail-label">GPU Support</div>
-            <div class="detail-value">${distro.gpuSupport.map(g => capitalizeFirst(g)).join(', ')}</div>
+            <div class="detail-value">${distro.gpuSupport.map(gpuLabel).join(', ')}</div>
           </div>
           <div class="detail-item">
             <div class="detail-label">Bootloader</div>
@@ -3002,7 +3093,7 @@
           ${distro.tags.map(tag => `<span class="tag">${tag}</span>`).join(' ')}
         </div>
 
-        <a href="${distro.website}" target="_blank" class="btn btn-primary" style="margin-bottom: 2rem;">Visit Official Website →</a>
+        <a href="${distro.website}" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="margin-bottom: 2rem;">Visit Official Website →</a>
 
         <div class="comments-section">
           <h3 style="margin-bottom: 1rem;">Community Comments</h3>
@@ -3019,8 +3110,10 @@
           `}
 
           <div style="margin-top: 2rem;">
-            ${distroComments.length === 0 ? `
-              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">${error ? "Couldn't load comments right now." : commentsSkipped && !supabaseInitSettled ? 'Loading comments…' : 'No comments yet. Be the first!'}</p>
+            ${commentsState === 'loading' ? `
+              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">Loading comments…</p>
+            ` : distroComments.length === 0 ? `
+              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">${commentsError ? "Couldn't load comments right now." : commentsSkipped && !supabaseInitSettled ? 'Loading comments…' : 'No comments yet. Be the first!'}</p>
             ` : distroComments.map(comment => {
               const canDelete = currentUser && currentUser.id === comment.user_id;
               return `
@@ -3029,7 +3122,7 @@
                   <span class="comment-author">${escapeHtml(comment.username || 'Anonymous')}</span>
                   <div style="display: flex; align-items: center; gap: 1rem;">
                     <span class="comment-date">${new Date(comment.created_at).toLocaleDateString()}</span>
-                    ${canDelete ? `<button onclick="deleteComment('${distroName}', ${escapeHtml(JSON.stringify(comment.id))})" style="background: var(--accent-tertiary); color: white; border: none; padding: 0.3rem 0.8rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-family: 'Outfit', sans-serif;">Delete</button>` : ''}
+                    ${canDelete ? `<button onclick="deleteComment('${distroName}', ${escapeHtml(JSON.stringify(comment.id))})" style="background: var(--accent-tertiary); color: #0a0e27; border: none; padding: 0.3rem 0.8rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-family: 'Outfit', sans-serif;">Delete</button>` : ''}
                   </div>
                 </div>
                 <p class="comment-text">${escapeHtml(comment.body)}</p>
@@ -3040,10 +3133,40 @@
       `;
 
       document.getElementById('modalContent').innerHTML = html;
+    }
+
+    async function showDistroModal(distroName) {
+      const distro = distros.find(d => d.name === distroName);
+      if (!distro) return false;
+      const requestId = ++distroModalRequest;
+      // Whether this render skips the comments query (client not created yet).
+      const commentsSkipped = !supabaseClient;
+      distroModalCommentsSkipped = commentsSkipped;
+      distroModalRenderedUserId = currentUser ? currentUser.id : null;
+
+      // Open the dialog right away with a "Loading comments…" placeholder (audit L13),
+      // then fill the comments in when the query returns; distroModalRequest guards the race.
+      renderDistroModal(distro, distroName, [], 'loading', false, commentsSkipped);
       showModalEl('distroModal');
-      
-      // Re-setup tooltips for the bootloader terms in the modal
       setupTooltips();
+
+      const { data, error } = (await supabaseClient
+        ?.from('comments')
+        .select('*')
+        .eq('distro', distroName)
+        .order('created_at', { ascending: false })
+        .limit(100)) ?? {};
+      if (requestId !== distroModalRequest) return false;
+      if (error) console.error('DistroMatch: could not load comments', error);
+
+      // Keep a comment draft typed while the query was in flight.
+      const inputBefore = document.getElementById('commentInput');
+      const draft = inputBefore ? inputBefore.value : '';
+      renderDistroModal(distro, distroName, data || [], 'ready', !!error, commentsSkipped);
+      showModalEl('distroModal'); // already active, so no second opener is recorded
+      setupTooltips();
+      const inputAgain = document.getElementById('commentInput');
+      if (inputAgain && draft) inputAgain.value = draft;
       return true;
     }
 
@@ -3142,6 +3265,22 @@
         await loadProfile(session.user.id);
       }
       renderAuth();
+      // Keep every open tab in sync: a sign-out or an expired refresh token in another
+      // tab must not leave this one showing a signed-in user (audit L12).
+      supabaseClient.auth.onAuthStateChange((event, session) => {
+        if (event === 'SIGNED_OUT' || !session) {
+          if (!currentUser) return;
+          currentUser = null;
+          lastVote = null;
+          renderAuth();
+          loadVotes().then(ok => { if (ok !== false) renderLeaderboard(); });
+        } else if (event === 'SIGNED_IN' && session) {
+          loadProfile(session.user.id).then(() => {
+            renderAuth();
+            loadVotes().then(ok => { if (ok !== false) renderLeaderboard(); });
+          });
+        }
+      });
     }
 
     async function loadProfile(userId) {
@@ -3317,8 +3456,8 @@
     async function changePassword() {
       const password = document.getElementById('profileNewPassword').value;
 
-      if (password.length < 6) {
-        announceProfileError('Password must be at least 6 characters.');
+      if (password.length < 8) {
+        announceProfileError('Password must be at least 8 characters.');
         return;
       }
 
@@ -3364,8 +3503,8 @@
         announceAuthError('Username must be 3-20 characters: letters, numbers, underscores only.');
         return;
       }
-      if (password.length < 6) {
-        announceAuthError('Password must be at least 6 characters.');
+      if (password.length < 8) {
+        announceAuthError('Password must be at least 8 characters.');
         return;
       }
 
@@ -3446,7 +3585,7 @@
       const restoreFocus = container.contains(document.activeElement);
 
       if (currentUser) {
-        const avatarUrl = currentUser.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser.username)}&background=00ff88&color=0a0e27`;
+        const avatarUrl = currentUser.avatar_url || initialAvatarSvg(currentUser.username);
         container.innerHTML = `
           <div class="user-info">
             <button onclick="openProfileModal()" style="display: flex; align-items: center; gap: 0.5rem; background: none; border: none; cursor: pointer; padding: 0; font-family: inherit;" title="Edit profile">
@@ -3481,6 +3620,66 @@
     // Utility
     function capitalizeFirst(str) {
       return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    // GPU vendor labels (audit L3: 'nvidia' renders as 'NVIDIA', not 'Nvidia')
+    const gpuLabels = { nvidia: 'NVIDIA', amd: 'AMD', intel: 'Intel' };
+    function gpuLabel(g) {
+      return gpuLabels[g] || capitalizeFirst(g);
+    }
+
+    // WCAG 2.x helpers for brand colors (audit M6)
+    function hexToRgb(hex) {
+      const m = /^#?([0-9a-f]{6})$/i.exec(String(hex).trim());
+      return m ? [1, 3, 5].map(i => parseInt(m[1].slice(i - 1, i + 1), 16)) : [255, 255, 255];
+    }
+
+    function rgbToHex(rgb) {
+      return '#' + rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+    }
+
+    function mixWithBlack(hex, amount) {
+      const [r, g, b] = hexToRgb(hex);
+      return rgbToHex([r * (1 - amount), g * (1 - amount), b * (1 - amount)]);
+    }
+
+    // WCAG 2.x relative luminance of a #rrggbb color
+    function relativeLuminance(hex) {
+      const chan = hexToRgb(hex).map(v => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * chan[0] + 0.7152 * chan[1] + 0.0722 * chan[2];
+    }
+
+    function contrastRatio(hexA, hexB) {
+      const la = relativeLuminance(hexA);
+      const lb = relativeLuminance(hexB);
+      const hi = Math.max(la, lb);
+      const lo = Math.min(la, lb);
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    // Dark site background or white, whichever keeps >= 4.5:1 on the given brand color
+    function textColorOn(hex) {
+      return contrastRatio(hex, '#0a0e27') >= 4.5 ? '#0a0e27' : '#ffffff';
+    }
+
+    // Darken a brand color toward black until white text reaches 4.5:1 on it (for
+    // mid-tone brand colors where neither text color quite passes)
+    function darkenForWhiteText(hex) {
+      let bg = String(hex);
+      for (let i = 0; i < 10 && contrastRatio(bg, '#ffffff') < 4.5; i++) {
+        bg = mixWithBlack(bg, 0.12);
+      }
+      return bg;
+    }
+
+    // Inline initial-letter avatar (audit L15: no third-party request carrying the username)
+    function initialAvatarSvg(username) {
+      const initial = escapeHtml(String(username || '?').charAt(0).toUpperCase());
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="32" fill="#00ff88"/><text x="32" y="43" font-family="sans-serif" font-size="32" font-weight="700" text-anchor="middle" fill="#0a0e27">${initial}</text></svg>`;
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
     }
 
     function escapeHtml(str) {
