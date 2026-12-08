@@ -3164,7 +3164,8 @@
       // Keep the comment draft typed while the query was in flight; this refresh is the
       // single owner of the draft (callers must not restore it again from a detached textarea).
       const inputBefore = document.getElementById('commentInput');
-      const inputHadFocus = !!inputBefore && document.activeElement === inputBefore;
+      const activeBefore = document.activeElement;
+      const activeId = activeBefore && activeBefore.id ? activeBefore.id : '';
       renderDistroModal(distro, distroName, data || [], 'ready', !!error, commentsSkipped);
       // The dialog is already open: do NOT call showModalEl again, it would move focus back
       // to the first input and steal it from a control the user focused while loading.
@@ -3172,7 +3173,14 @@
       const draft = commentDraftToRestore(true, inputBefore ? inputBefore.value : '');
       const inputAgain = document.getElementById('commentInput');
       if (inputAgain && draft) inputAgain.value = draft;
-      if (inputAgain && inputHadFocus) inputAgain.focus();
+      // The re-render replaced all of modalContent: if the focused control was removed,
+      // restore focus to its replacement (same id), falling back to the dialog title so
+      // focus stays inside the dialog instead of dropping to <body>.
+      if (activeBefore && !document.contains(activeBefore)) {
+        const replacement = (activeId && document.getElementById(activeId)) ||
+          document.getElementById('distroModalTitle');
+        if (replacement) replacement.focus();
+      }
       return true;
     }
 
