@@ -2010,6 +2010,9 @@
         const voterId = currentUser.id;
         const prior = { votes: { ...votes }, lastVote };
         const votedAt = new Date().toISOString();
+        // voted_at is still sent so voting works before the server-side trigger
+        // (supabase/migrations) is applied; once applied, the trigger overwrites it
+        // with now() and enforces the 6-month rule.
         const { error } = await supabaseClient.from('votes').upsert({
           user_id: currentUser.id,
           distro: distroName,
@@ -2017,7 +2020,15 @@
         });
 
         if (error) {
-          alert('Something went wrong casting your vote, try again.');
+          // The trigger rejects a vote change within 6 months with a VOTE_TOO_SOON message.
+          const msg = String(error.message || '');
+          if (msg.includes('VOTE_TOO_SOON')) {
+            const when = msg.match(/again on (\d{4}-\d{2}-\d{2})/);
+            const whenDate = when ? new Date(when[1] + 'T00:00:00').toLocaleDateString() : 'the date shown below the leaderboard';
+            alert(`You can change your vote again on ${whenDate}. Your current vote is for ${lastVote ? lastVote.distro : 'your previous pick'}.`);
+          } else {
+            alert('Something went wrong casting your vote, try again.');
+          }
           return;
         }
 
@@ -2940,7 +2951,8 @@
         ?.from('comments')
         .select('*')
         .eq('distro', distroName)
-        .order('created_at', { ascending: false })) ?? {};
+        .order('created_at', { ascending: false })
+        .limit(100)) ?? {};
       if (requestId !== distroModalRequest) return false;
       distroModalCommentsSkipped = commentsSkipped;
       distroModalRenderedUserId = currentUser ? currentUser.id : null;
@@ -2997,7 +3009,7 @@
           
           ${currentUser ? `
             <div class="comment-form">
-              <textarea id="commentInput" aria-label="Write a comment" placeholder="Share your experience with ${distro.name}..."></textarea>
+              <textarea id="commentInput" aria-label="Write a comment" maxlength="2000" placeholder="Share your experience with ${distro.name}..."></textarea>
               <button class="btn btn-primary" onclick="submitComment('${distroName}')" style="margin-top: 1rem;">Post Comment</button>
             </div>
           ` : `
@@ -3059,6 +3071,9 @@
       try {
         let error;
         try {
+          // username is still sent so posting works before the BEFORE INSERT trigger
+          // (supabase/migrations/20261208000000) is applied; once applied, the trigger
+          // overwrites it with the profile's username (audit H1).
           ({ error } = await supabaseClient.from('comments').insert({
             distro: distroName,
             user_id: currentUser.id,
@@ -3250,25 +3265,53 @@
       const username = document.getElementById('profileUsername').value.trim();
       const avatarUrl = document.getElementById('profileAvatarUrl').value.trim();
 
+      if (!currentUser) return;
+      // Capture the initiating account: if the user signs out and back in as someone
+      // else while the lookup below is pending, the save must not touch the new account.
+      const accountId = currentUser.id;
+
       if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
         announceProfileError('Username must be 3-20 characters: letters, numbers, underscores only.');
         return;
       }
 
+      // Case-insensitive rename check (audit H2): the DB unique index on lower(username)
+      // is the real guard; this keeps the message friendly before it is applied.
+      // The own row is excluded, so a case-only rename (alice -> Alice) is allowed.
+      if (username !== currentUser.username) {
+        const { data: existing, error: lookupError } = await supabaseClient
+          .from('profiles').select('id').ilike('username', escapeLike(username)).neq('id', accountId).maybeSingle();
+        if (lookupError) {
+          announceProfileError('Could not reach the server. Please try again.');
+          return;
+        }
+        if (existing) {
+          announceProfileError('That username is taken.');
+          return;
+        }
+      }
+
+      // The account changed while the lookup was in flight: do not save.
+      if (!currentUser || currentUser.id !== accountId) return;
+
       const { error } = await supabaseClient
         .from('profiles')
         .update({ username, avatar_url: avatarUrl || null })
-        .eq('id', currentUser.id);
+        .eq('id', accountId);
 
       if (error) {
-        announceProfileError(error.message.toLowerCase().includes('duplicate') ? 'That username is taken.' : 'Could not save profile, try again.');
+        const msg = error.message.toLowerCase();
+        announceProfileError(msg.includes('duplicate') || msg.includes('already') ? 'That username is taken.' : 'Could not save profile, try again.');
         return;
       }
 
-      currentUser.username = username;
-      currentUser.avatar_url = avatarUrl || null;
-      closeProfileModal();
-      renderAuth();
+      // Update local state only if the account is still the one that started the save.
+      if (currentUser && currentUser.id === accountId) {
+        currentUser.username = username;
+        currentUser.avatar_url = avatarUrl || null;
+        closeProfileModal();
+        renderAuth();
+      }
     }
 
     async function changePassword() {
@@ -3326,6 +3369,20 @@
         return;
       }
 
+      // Case-insensitive availability check. The unique index on lower(username)
+      // (supabase/migrations) is the real guard; this stops new case-variant duplicates
+      // (audit H2) and keeps the error message friendly even before it is applied.
+      const { data: existing, error: lookupError } = await supabaseClient
+        .from('profiles').select('id').ilike('username', escapeLike(username)).maybeSingle();
+      if (lookupError) {
+        announceAuthError('Could not reach the server. Please try again.');
+        return;
+      }
+      if (existing) {
+        announceAuthError('That username is taken.');
+        return;
+      }
+
       const { data, error } = await supabaseClient.auth.signUp({
         email: randomSignupEmail(),
         password: password,
@@ -3333,7 +3390,10 @@
       });
 
       if (error) {
-        announceAuthError(error.message.toLowerCase().includes('duplicate') || error.message.toLowerCase().includes('already') ? 'That username is taken.' : error.message);
+        const msg = error.message.toLowerCase();
+        // GoTrue reports a unique violation raised inside the handle_new_user trigger as
+        // "Database error saving new user" - that is the taken-username case too.
+        announceAuthError(msg.includes('duplicate') || msg.includes('already') || msg.includes('database error saving new user') ? 'That username is taken.' : error.message);
         return;
       }
 
