@@ -3305,13 +3305,13 @@
           lastVote = null;
           renderAuth();
           refreshOpenDistroModal();
-          loadVotes().then(ok => { if (ok !== false && isCurrent()) renderLeaderboard(); });
+          loadVotes().then(ok => { if (ok !== null && isCurrent()) renderLeaderboard(); });
         } else if (event === 'SIGNED_IN' && session) {
           loadProfile(session.user.id, isCurrent).then(() => {
             if (!isCurrent()) return;
             renderAuth();
             refreshOpenDistroModal();
-            loadVotes().then(ok => { if (ok !== false && isCurrent()) renderLeaderboard(); });
+            loadVotes().then(ok => { if (ok !== null && isCurrent()) renderLeaderboard(); });
           });
         }
       });
