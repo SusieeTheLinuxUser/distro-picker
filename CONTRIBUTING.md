@@ -8,7 +8,7 @@ DistroPicker is a quiz that recommends a Linux distro based on your hardware, GP
 
 ## Build and test
 
-There is no build step and no CI — the site is plain HTML/CSS/JS. To check your changes locally:
+There is no build step — the site is plain HTML/CSS/JS. PRs into `dev`/`main` run the node tests in CI (`.github/workflows/tests.yml`). To check your changes locally:
 
 ```bash
 # Run the tests (Node built-ins only)
