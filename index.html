@@ -218,6 +218,9 @@
     nav {
       display: flex;
       justify-content: center;
+      /* wrap on mid-size screens too: the single row's min-content is ~950px, so
+         769-990px viewports would otherwise clip the auth buttons (body overflow-x hidden) */
+      flex-wrap: wrap;
       gap: 2rem;
       padding: 1.5rem;
       background: var(--bg-secondary);
@@ -747,7 +750,7 @@
       border: 2px solid var(--accent-primary);
       border-radius: 12px;
       padding: 1.5rem;
-      max-width: 350px;
+      max-width: min(350px, calc(100vw - 16px));
       box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
       z-index: 3000;
       display: none;
@@ -884,7 +887,8 @@
     /* Responsive */
     @media (max-width: 768px) {
       h1 {
-        font-size: 2.5rem;
+        /* "DistroPicker" is one word and must not overflow very narrow screens */
+        font-size: min(2.5rem, 10vw);
       }
 
       /* Don't let the sticky nav eat a quarter of a phone screen, and don't draw the
@@ -923,6 +927,38 @@
 
       .modal-content {
         padding: 1.5rem;
+      }
+
+      /* The Previous/Next buttons' combined min-content width exceeds the question
+         card on narrow phones; wrap instead of letting body{overflow-x:hidden} clip
+         the Next button. */
+      .quiz-nav {
+        flex-wrap: wrap;
+        gap: 0.75rem;
+      }
+
+      .quiz-nav .btn {
+        padding: 1rem 1.5rem;
+      }
+
+      /* A long username plus date/Delete must not push the comment header off-screen */
+      .comment-header {
+        flex-wrap: wrap;
+        gap: 0.5rem 1rem;
+      }
+
+      /* Result cards keep their content inside narrow screens (3rem padding +
+         overflow:hidden used to clip long distro names at <=~370px) */
+      .result-card {
+        padding: 1.5rem;
+      }
+
+      .result-title {
+        font-size: 2rem;
+      }
+
+      .result-details {
+        grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
       }
     }
   </style>
@@ -1345,6 +1381,8 @@
       }
     ];
 
+    // When adding or renaming a distro, also update the votes_distro_check list in
+    // supabase/migrations/20261208020000_votes_server_side_rules.sql (server-side).
     const distros = [
       {
         name: 'Fedora Silverblue',
@@ -2102,8 +2140,8 @@
           // The trigger rejects a vote change within 6 months with a VOTE_TOO_SOON message.
           const msg = String(error.message || '');
           if (msg.includes('VOTE_TOO_SOON')) {
-            const when = msg.match(/again on (\d{4}-\d{2}-\d{2})/);
-            const whenDate = when ? new Date(when[1] + 'T00:00:00').toLocaleDateString() : 'the date shown below the leaderboard';
+            const when = voteTooSoonDate(msg);
+            const whenDate = when ? new Date(when + 'T00:00:00').toLocaleDateString() : 'the date shown below the leaderboard';
             alert(`You can change your vote again on ${whenDate}. Your current vote is for ${lastVote ? lastVote.distro : 'your previous pick'}.`);
           } else {
             alert('Something went wrong casting your vote, try again.');
@@ -2120,12 +2158,29 @@
           lastVote = next.lastVote;
           votesLoaded = true;
         }
+        // Record focus before the repaint: if it was inside the leaderboard and the
+        // repaint removes that element (the clicked Vote button), hand focus back to
+        // the voted distro's button (or the status box). Never override a newer focus
+        // choice on a surviving element (e.g. #muteBtn focused while voting).
+        const activeBefore = document.activeElement;
+        const focusWasInLeaderboard = !!(activeBefore && document.getElementById('leaderboardContent').contains(activeBefore));
         renderLeaderboard();
+        if (focusWasInLeaderboard && activeBefore && !document.contains(activeBefore)) {
+          (document.querySelector(`button[aria-label="Vote for ${distroName}"]`)
+            || document.querySelector('#leaderboardContent [tabindex="-1"]'))?.focus();
+        }
 
         alert(`✅ Voted for ${distroName}! You can change your vote in 6 months.`);
       } finally {
         voteInFlight = false;
       }
+    }
+
+    // Parses the unlock date out of the server's VOTE_TOO_SOON message
+    // ("VOTE_TOO_SOON: you can change your vote again on 2027-03-01"); null otherwise.
+    function voteTooSoonDate(message) {
+      const m = String(message || '').match(/again on (\d{4}-\d{2}-\d{2})/);
+      return m ? m[1] : null;
     }
 
     function renderLeaderboard() {
@@ -2152,7 +2207,7 @@
         if (userHasVoted && !userCanVote) {
           const nextVoteDate = nextVoteDateFrom(lastVote.date);
           html += `
-            <div style="background: var(--bg-card); border: 2px solid var(--accent-primary); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; max-width: 600px; margin-left: auto; margin-right: auto;">
+            <div tabindex="-1" style="background: var(--bg-card); border: 2px solid var(--accent-primary); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; max-width: 600px; margin-left: auto; margin-right: auto;">
               <p style="color: var(--text-primary); text-align: center;">
                 ✅ You voted for <strong style="color: var(--accent-primary);">${escapeHtml(lastVote.distro)}</strong>
                 <br>
@@ -2243,6 +2298,7 @@
         const progress = ((currentQuestion + 1) / quizQuestions.length) * 100;
         document.getElementById('progressFill').style.width = progress + '%';
         const progressBar = document.getElementById('progressBar');
+        progressBar.setAttribute('aria-valuemax', String(quizQuestions.length));
         progressBar.setAttribute('aria-valuenow', String(currentQuestion + 1));
         progressBar.setAttribute('aria-valuetext', `Question ${currentQuestion + 1} of ${quizQuestions.length}`);
 
@@ -2316,6 +2372,11 @@
       }
     }
 
+    // Pure form of the NVIDIA warning condition in showResults (node-tested).
+    function needsNvidiaWarning(gpuAnswer, distro) {
+      return gpuAnswer === 'nvidia' && (!distro.gpuSupport.includes('nvidia') || distro.nvidiaEase === 'manual');
+    }
+
     // focusResult is false when the results come from a share link on page load, so
     // opening a shared link does not steal focus and scroll (audit L16).
     function showResults(focusResult = false) {
@@ -2332,10 +2393,11 @@
       // setup (audit L4 - the warning used to be unreachable because scoring kept
       // non-NVIDIA distros out of the result)
       let nvidiaWarning = '';
-      if (gpu === 'nvidia' && (!recommended.gpuSupport.includes('nvidia') || recommended.nvidiaEase === 'manual')) {
+      if (needsNvidiaWarning(gpu, recommended)) {
         nvidiaWarning = `
           <div style="background: rgba(255, 0, 110, 0.15); border: 2px solid var(--accent-tertiary); border-radius: 12px; padding: 1.5rem; margin-top: 2rem;">
-            <h4 style="color: var(--accent-tertiary); margin-bottom: 0.5rem;">⚠️ NVIDIA GPU Notice</h4>
+            <!-- #ff5c9d, not --accent-tertiary: #ff006e is only 3.77:1 on this panel (WCAG AA needs 4.5:1 for 16px bold) -->
+            <h4 style="color: #ff5c9d; margin-bottom: 0.5rem;">⚠️ NVIDIA GPU Notice</h4>
             <p style="color: var(--text-secondary);">
               This distro requires manual NVIDIA driver setup, which can be challenging. Consider alternatives like 
               <strong style="color: var(--accent-primary);">Bazzite</strong>, 
@@ -3247,6 +3309,11 @@
         alert('Could not delete comment.');
         return;
       }
+      // Same guard as submitComment: don't repaint a modal the user closed or a
+      // different distro they opened while the delete was in flight.
+      const distroModal = document.getElementById('distroModal');
+      if (!distroModal.classList.contains('active')) return;
+      if (distroModal.querySelector('#distroModalTitle')?.textContent !== distroName) return;
       await showDistroModal(distroName);
     }
 
@@ -3264,6 +3331,11 @@
       return crypto.randomUUID() + '@distropicker.local';
     }
 
+    // Shared validation rules (node-tested); keep in sync with the server-side CHECK
+    // constraints in supabase/migrations/20261209000000_profiles_username_format_avatar_https.sql.
+    const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,20}$/;
+    const MIN_PASSWORD_LENGTH = 8;
+
     // Usernames may contain '_', which ILIKE treats as a wildcard.
     function escapeLike(s) {
       return s.replace(/\\/g, '\\\\').replace(/[%_]/g, '\\$&');
@@ -3275,11 +3347,10 @@
 
     async function initAuth() {
       if (!supabaseClient) return;
-      const { data: { session } } = await supabaseClient.auth.getSession();
-      if (session) {
-        await loadProfile(session.user.id);
-      }
-      renderAuth();
+      // Register the auth-state listener before reading the session: a cross-tab
+      // sign-in/sign-out that lands while getSession()/loadProfile() are pending must
+      // bump authGeneration (so the profile load refuses to commit), not be missed
+      // because the listener was not registered yet.
       // Keep every open tab in sync: a sign-out or an expired refresh token in another
       // tab must not leave this one showing a signed-in user (audit L12).
       // Re-render an open distro dialog when the account changed in another tab (same
@@ -3315,11 +3386,24 @@
           });
         }
       });
+      // Accept the restored session only if no account-changing event arrived while
+      // getSession() was pending (the listener above bumps authGeneration for those).
+      const generation = authGeneration;
+      const isCurrent = () => generation === authGeneration;
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (session && isCurrent()) {
+        await loadProfile(session.user.id, isCurrent);
+      }
+      if (isCurrent()) renderAuth();
     }
 
     async function loadProfile(userId, isCurrent) {
+      // Refuse to commit when an account-changing auth event arrived while the fetch
+      // was in flight. Captured at call time, so every caller is covered, not only the
+      // event handler that passes its own isCurrent.
+      const startGeneration = authGeneration;
       const { data, error } = await supabaseClient.from('profiles').select('username, avatar_url').eq('id', userId).single();
-      if (isCurrent && !isCurrent()) return; // superseded by a newer auth event
+      if ((isCurrent && !isCurrent()) || startGeneration !== authGeneration) return; // superseded by a newer auth event
       if (error) console.error('DistroMatch: could not load profile', error);
       if (data) {
         currentUser = { id: userId, username: data.username, avatar_url: data.avatar_url };
@@ -3435,6 +3519,14 @@
       status.textContent = 'Uploaded — click Save Changes to apply.';
     }
 
+    // Normalizes a pasted avatar URL to a lowercase https:// scheme; returns null
+    // when a non-empty value does not start with https:// (node-tested).
+    function normalizeAvatarUrl(url) {
+      if (!url) return '';
+      const normalized = String(url).replace(/^https:\/\//i, 'https://');
+      return /^https:\/\//.test(normalized) ? normalized : null;
+    }
+
     async function saveProfile() {
       const username = document.getElementById('profileUsername').value.trim();
       const avatarUrl = document.getElementById('profileAvatarUrl').value.trim();
@@ -3444,15 +3536,14 @@
       // else while the lookup below is pending, the save must not touch the new account.
       const accountId = currentUser.id;
 
-      if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
+      if (!USERNAME_PATTERN.test(username)) {
         announceProfileError('Username must be 3-20 characters: letters, numbers, underscores only.');
         return;
       }
       // The server-side constraint (supabase/migrations) matches a lowercase 'https://'
-      // exactly, so normalize the scheme case before submitting (the check itself is
-      // case-insensitive). Empty stays NULL.
-      const avatarUrlNormalized = avatarUrl ? avatarUrl.replace(/^https:\/\//i, 'https://') : avatarUrl;
-      if (avatarUrlNormalized && !/^https:\/\//.test(avatarUrlNormalized)) {
+      // exactly, so normalize the scheme case before submitting. Empty stays NULL.
+      const avatarUrlNormalized = normalizeAvatarUrl(avatarUrl);
+      if (avatarUrl && avatarUrlNormalized === null) {
         announceProfileError('Avatar URL must start with https:// (other schemes are rejected).');
         return;
       }
@@ -3499,7 +3590,7 @@
     async function changePassword() {
       const password = document.getElementById('profileNewPassword').value;
 
-      if (password.length < 8) {
+      if (password.length < MIN_PASSWORD_LENGTH) {
         announceProfileError('Password must be at least 8 characters.');
         return;
       }
@@ -3542,11 +3633,11 @@
       const username = document.getElementById('authUsername').value.trim();
       const password = document.getElementById('authPassword').value;
 
-      if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
+      if (!USERNAME_PATTERN.test(username)) {
         announceAuthError('Username must be 3-20 characters: letters, numbers, underscores only.');
         return;
       }
-      if (password.length < 8) {
+      if (password.length < MIN_PASSWORD_LENGTH) {
         announceAuthError('Password must be at least 8 characters.');
         return;
       }
@@ -3591,7 +3682,7 @@
       const password = document.getElementById('authPassword').value;
 
       // Same rule as sign-up; also keeps '*' (a PostgREST wildcard) out of the query.
-      if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
+      if (!USERNAME_PATTERN.test(username)) {
         announceAuthError('Wrong username or password.');
         return;
       }
@@ -3625,7 +3716,10 @@
 
     function renderAuth() {
       const container = document.getElementById('authContainer');
-      const restoreFocus = container.contains(document.activeElement);
+      // Restore focus to the same button that had it, not just the first one
+      // (e.g. focus on Logout must not jump to the avatar button after a re-render).
+      const focusedIndex = Array.from(container.querySelectorAll('button')).indexOf(document.activeElement);
+      const restoreFocus = focusedIndex >= 0;
 
       if (currentUser) {
         const avatarUrl = currentUser.avatar_url || initialAvatarSvg(currentUser.username);
@@ -3648,11 +3742,22 @@
         `;
       }
 
-      if (restoreFocus) container.querySelector('button')?.focus();
+      if (restoreFocus) {
+        // Keep the same button when the layout is unchanged; when the button count
+        // changed (e.g. Logout -> Log In/Sign Up), focus the first replacement.
+        const btns = container.querySelectorAll('button');
+        (btns[focusedIndex] || btns[0])?.focus();
+      }
     }
 
     async function logout() {
-      await supabaseClient.auth.signOut();
+      // Clear local state even when the signOut request rejects (network), so the
+      // UI cannot stay signed-in with no auth event left to fix it.
+      try {
+        await supabaseClient.auth.signOut();
+      } catch (error) {
+        console.error('DistroMatch: sign-out request failed', error);
+      }
       currentUser = null;
       lastVote = null;
       renderAuth();

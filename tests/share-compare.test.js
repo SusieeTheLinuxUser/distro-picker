@@ -269,6 +269,55 @@ test('applyShareHash: accepted hash activates the Quiz section and its nav butto
   assert.equal(navBtns.find(b => b.dataset.section === 'explore').classList.contains('active'), false, 'explore nav button still active');
 });
 
+test('onCompareToggle/updateCompareButton: the 2-3 selection gate', () => {
+  const checkboxes = [
+    { checked: true, value: 'Ubuntu' },
+    { checked: true, value: 'Debian' },
+    { checked: false, value: 'Arch Linux' },
+    { checked: false, value: 'NixOS' }
+  ];
+  const els = {};
+  const documentStub = {
+    getElementById: id => (els[id] = els[id] || { textContent: '', disabled: false }),
+    querySelectorAll: sel => (sel === '.compare-checkbox:checked' ? checkboxes.filter(c => c.checked) : []),
+    querySelector: () => null
+  };
+  const windowStub = { location: { hash: '' }, scrollTo: () => {} };
+  const factory = new Function(
+    'window', 'document', 'navigator',
+    'var answers = {};\nvar sharedResultName = null;\nvar currentQuestion = 0;\nvar lastResultName = null;\n' +
+    dataSrc + '\n' + shareSrc + '\n' + uiSrc + '\n' + capitalizeFirstSrc + '\n' +
+    'return { onCompareToggle, updateCompareButton };'
+  );
+  const { onCompareToggle, updateCompareButton } = factory(windowStub, documentStub, {});
+
+  // 2 selected -> enabled, label says 2
+  updateCompareButton();
+  assert.equal(els.compareBtn.disabled, false);
+  assert.match(els.compareBtn.textContent, /Compare 2/);
+  assert.match(els.compareHint.textContent, /ready to compare/);
+
+  // a 3rd is accepted
+  checkboxes[2].checked = true;
+  onCompareToggle(checkboxes[2]);
+  assert.equal(checkboxes[2].checked, true);
+  assert.equal(els.compareBtn.disabled, false);
+
+  // a 4th is rejected again and announced
+  checkboxes[3].checked = true;
+  onCompareToggle(checkboxes[3]);
+  assert.equal(checkboxes[3].checked, false, 'the 4th checkbox must be unchecked again');
+  assert.match(els.quizAnnouncer.textContent, /at most 3/);
+
+  // fewer than 2 -> disabled
+  checkboxes[1].checked = false;
+  checkboxes[2].checked = false;
+  updateCompareButton();
+  assert.equal(els.compareBtn.disabled, true);
+  assert.equal(els.compareBtn.textContent, 'Compare Selected');
+  assert.match(els.compareHint.textContent, /Tick 2.3 distros/);
+});
+
 test('compareRows: one row per field, one value per known distro, unknown names dropped', () => {
   const { compareRows } = loadShare();
   const rows = compareRows(['Ubuntu', 'Linux Mint', 'Arch Linux']);
