@@ -3737,9 +3737,10 @@
       }
 
       if (restoreFocus) {
-        // Clamp: the signed-in and signed-out rows have different button counts.
+        // Keep the same button when the layout is unchanged; when the button count
+        // changed (e.g. Logout -> Log In/Sign Up), focus the first replacement.
         const btns = container.querySelectorAll('button');
-        btns[Math.min(focusedIndex, btns.length - 1)]?.focus();
+        (btns[focusedIndex] || btns[0])?.focus();
       }
     }
 
