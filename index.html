@@ -884,7 +884,8 @@
     /* Responsive */
     @media (max-width: 768px) {
       h1 {
-        font-size: 2.5rem;
+        /* "DistroPicker" is one word and must not overflow very narrow screens */
+        font-size: min(2.5rem, 10vw);
       }
 
       /* Don't let the sticky nav eat a quarter of a phone screen, and don't draw the
@@ -923,6 +924,24 @@
 
       .modal-content {
         padding: 1.5rem;
+      }
+
+      /* The Previous/Next buttons' combined min-content width exceeds the question
+         card on narrow phones; wrap instead of letting body{overflow-x:hidden} clip
+         the Next button. */
+      .quiz-nav {
+        flex-wrap: wrap;
+        gap: 0.75rem;
+      }
+
+      .quiz-nav .btn {
+        padding: 1rem 1.5rem;
+      }
+
+      /* A long username plus date/Delete must not push the comment header off-screen */
+      .comment-header {
+        flex-wrap: wrap;
+        gap: 0.5rem 1rem;
       }
     }
   </style>
@@ -3275,11 +3294,10 @@
 
     async function initAuth() {
       if (!supabaseClient) return;
-      const { data: { session } } = await supabaseClient.auth.getSession();
-      if (session) {
-        await loadProfile(session.user.id);
-      }
-      renderAuth();
+      // Register the auth-state listener before reading the session: a cross-tab
+      // sign-in/sign-out that lands while getSession()/loadProfile() are pending must
+      // bump authGeneration (so the profile load refuses to commit), not be missed
+      // because the listener was not registered yet.
       // Keep every open tab in sync: a sign-out or an expired refresh token in another
       // tab must not leave this one showing a signed-in user (audit L12).
       // Re-render an open distro dialog when the account changed in another tab (same
@@ -3315,11 +3333,24 @@
           });
         }
       });
+      // Accept the restored session only if no account-changing event arrived while
+      // getSession() was pending (the listener above bumps authGeneration for those).
+      const generation = authGeneration;
+      const isCurrent = () => generation === authGeneration;
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (session && isCurrent()) {
+        await loadProfile(session.user.id, isCurrent);
+      }
+      if (isCurrent()) renderAuth();
     }
 
     async function loadProfile(userId, isCurrent) {
+      // Refuse to commit when an account-changing auth event arrived while the fetch
+      // was in flight. Captured at call time, so every caller is covered, not only the
+      // event handler that passes its own isCurrent.
+      const startGeneration = authGeneration;
       const { data, error } = await supabaseClient.from('profiles').select('username, avatar_url').eq('id', userId).single();
-      if (isCurrent && !isCurrent()) return; // superseded by a newer auth event
+      if ((isCurrent && !isCurrent()) || startGeneration !== authGeneration) return; // superseded by a newer auth event
       if (error) console.error('DistroMatch: could not load profile', error);
       if (data) {
         currentUser = { id: userId, username: data.username, avatar_url: data.avatar_url };
@@ -3625,7 +3656,10 @@
 
     function renderAuth() {
       const container = document.getElementById('authContainer');
-      const restoreFocus = container.contains(document.activeElement);
+      // Restore focus to the same button that had it, not just the first one
+      // (e.g. focus on Logout must not jump to the avatar button after a re-render).
+      const focusedIndex = Array.from(container.querySelectorAll('button')).indexOf(document.activeElement);
+      const restoreFocus = focusedIndex >= 0;
 
       if (currentUser) {
         const avatarUrl = currentUser.avatar_url || initialAvatarSvg(currentUser.username);
@@ -3648,7 +3682,7 @@
         `;
       }
 
-      if (restoreFocus) container.querySelector('button')?.focus();
+      if (restoreFocus) container.querySelectorAll('button')[focusedIndex]?.focus();
     }
 
     async function logout() {

@@ -190,6 +190,60 @@ test('wrapFocusIndex wraps forward/backward and returns -1 when empty', () => {
   assert.equal(wrapFocusIndex(0, 0, false), -1);
 });
 
+// escapeLike feeds ILIKE patterns in the login/sign-up/profile lookups, so a raw
+// '%', '_' or '\' in a username must never reach PostgREST as a wildcard/escape.
+const escapeLike = new Function(
+  sliceBetween('function escapeLike', 'let authGeneration') + '\nreturn escapeLike;'
+)();
+
+test('escapeLike neutralizes ILIKE wildcards and the escape character', () => {
+  assert.equal(escapeLike('plainname'), 'plainname');
+  assert.equal(escapeLike('a_b%c\\d'), 'a\\_b\\%c\\\\d');
+  assert.equal(escapeLike('%_\\'), '\\%\\_\\\\');
+  assert.equal(escapeLike('*'), '*'); // '*' is not a PostgREST wildcard, left alone
+  // No unescaped wildcard survives: every % or _ in the output is preceded by a backslash.
+  const out = escapeLike('%%__\\\\');
+  assert.ok(out.replace(/\\[%_\\]/g, '').indexOf('%') === -1 && out.replace(/\\[%_\\]/g, '').indexOf('_') === -1,
+    `unescaped wildcard left in ${JSON.stringify(out)}`);
+});
+
+// canVote + nextVoteDateFrom: the vote gate, sliced with its closure state as params.
+const voteGateSrc = sliceBetween('function canVote', 'async function voteForDistro');
+function canVoteWith(currentUser, votesLoaded, lastVote) {
+  const canVote = new Function('currentUser', 'votesLoaded', 'lastVote', voteGateSrc + '\nreturn canVote;')(currentUser, votesLoaded, lastVote);
+  return canVote();
+}
+
+test('canVote: false without a user or before votes loaded, 6-month gate otherwise', () => {
+  const user = { id: 'u1', username: 'alice' };
+  assert.equal(canVoteWith(null, true, null), false, 'signed out can vote? no');
+  assert.equal(canVoteWith(user, false, null), false, 'votes not loaded must not look like "no vote"');
+  assert.equal(canVoteWith(user, true, null), true, 'first vote is always allowed');
+  const recent = { distro: 'Ubuntu', date: new Date(Date.now() - 30 * 864e5).toISOString() };
+  assert.equal(canVoteWith(user, true, recent), false, 'vote 30 days ago must still be locked');
+  const old = { distro: 'Ubuntu', date: new Date(Date.now() - 200 * 864e5).toISOString() };
+  assert.equal(canVoteWith(user, true, old), true, 'vote 200 days ago must be unlocked');
+});
+
+// generateExplanation builds the "Why this distro" HTML from the current answers.
+const explanationSrc = sliceBetween('function generateExplanation', 'function matchesImmutablePreference');
+
+test('generateExplanation: non-empty reason list for full answers and partial share-link answers', () => {
+  const makeGen = (answers) => new Function('answers', explanationSrc + '\nreturn generateExplanation;')(answers);
+  for (const set of FULL_ANSWER_SETS) {
+    const { calculateRecommendation } = loadLogic({ ...set });
+    const pick = calculateRecommendation();
+    const out = makeGen({ ...set })(pick);
+    assert.ok(typeof out === 'string' && out.includes('<p'), `empty explanation for ${JSON.stringify(set)}`);
+    assert.ok(out.includes(pick.name), 'explanation should name the distro');
+  }
+  // Partial answers (share link with only some questions answered) must not throw.
+  const { distros } = loadLogic({ ...BASELINE });
+  assert.ok(makeGen({ 1: 'beginner' })(distros[0]).includes('<p'));
+  // No answers at all (distro-only share link): the generic fallback reason.
+  assert.ok(makeGen({})(distros[0]).includes('Best match'));
+});
+
 const voteStateSrc = sliceBetween('function applyVotesSnapshot', '// Initialize');
 const { applyVotesSnapshot, applyLocalVote, leaderboardMedal } = new Function(
   voteStateSrc + '\nreturn { applyVotesSnapshot, applyLocalVote, leaderboardMedal };'
