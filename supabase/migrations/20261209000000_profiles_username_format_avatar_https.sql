@@ -15,7 +15,7 @@
 -- Safe to re-run: guarded existence checks; re-validating is a no-op.
 --
 -- PRE-CONDITION (run first, must return 0 rows):
---   select id, username from public.profiles where username !~ '\A[A-Za-z0-9_]{3,20}\z';
+--   select id, username from public.profiles where username !~ '\A[A-Za-z0-9_]{3,20}\Z';
 --   select id, avatar_url from public.profiles where avatar_url is not null and avatar_url !~ '\Ahttps://';
 --   Fix those rows first, otherwise the VALIDATE statements fail.
 --
@@ -34,7 +34,7 @@ begin
       and conrelid = 'public.profiles'::regclass
   ) then
     alter table public.profiles add constraint profiles_username_fmt_check
-      check (username ~ '\A[A-Za-z0-9_]{3,20}\z') not valid;
+      check (username ~ '\A[A-Za-z0-9_]{3,20}\Z') not valid;
   end if;
 
   if not exists (

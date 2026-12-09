@@ -2158,11 +2158,17 @@
           lastVote = next.lastVote;
           votesLoaded = true;
         }
+        // Record focus before the repaint: if it was inside the leaderboard and the
+        // repaint removes that element (the clicked Vote button), hand focus back to
+        // the voted distro's button (or the status box). Never override a newer focus
+        // choice on a surviving element (e.g. #muteBtn focused while voting).
+        const activeBefore = document.activeElement;
+        const focusWasInLeaderboard = !!(activeBefore && document.getElementById('leaderboardContent').contains(activeBefore));
         renderLeaderboard();
-        // The re-render destroyed the clicked Vote button: hand focus back to the
-        // voted distro's button when it is still rendered, else to the status box.
-        (document.querySelector(`button[aria-label="Vote for ${distroName}"]`)
-          || document.querySelector('#leaderboardContent [tabindex="-1"]'))?.focus();
+        if (focusWasInLeaderboard && activeBefore && !document.contains(activeBefore)) {
+          (document.querySelector(`button[aria-label="Vote for ${distroName}"]`)
+            || document.querySelector('#leaderboardContent [tabindex="-1"]'))?.focus();
+        }
 
         alert(`✅ Voted for ${distroName}! You can change your vote in 6 months.`);
       } finally {
