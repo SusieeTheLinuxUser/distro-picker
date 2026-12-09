@@ -11,8 +11,8 @@
 -- Safe to re-run: re-validating an already-valid constraint is a no-op.
 --
 -- PRE-CONDITION (same as the previous file, must return 0 rows):
---   select id, username from public.profiles where username !~ '^[A-Za-z0-9_]{3,20}$';
---   select id, avatar_url from public.profiles where avatar_url is not null and avatar_url !~ '^https://';
+--   select id, username from public.profiles where username !~ '\A[A-Za-z0-9_]{3,20}\z';
+--   select id, avatar_url from public.profiles where avatar_url is not null and avatar_url !~ '\Ahttps://';
 --
 -- How to roll back:
 --   nothing to undo here; to undo the constraints themselves, see the previous file's

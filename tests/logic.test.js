@@ -244,6 +244,65 @@ test('generateExplanation: non-empty reason list for full answers and partial sh
   assert.ok(makeGen({})(distros[0]).includes('Best match'));
 });
 
+test('the whole inline script parses (the marker slices alone would miss a syntax error elsewhere)', () => {
+  assert.doesNotThrow(() => new Function(js));
+});
+
+// Shared validation rules used by sign-up, login and the profile editor.
+const validationSrc = sliceBetween('const USERNAME_PATTERN', 'function escapeLike');
+const { USERNAME_PATTERN, MIN_PASSWORD_LENGTH } = new Function(validationSrc + '\nreturn { USERNAME_PATTERN, MIN_PASSWORD_LENGTH };')();
+
+test('USERNAME_PATTERN matches the documented rule 3-20 letters/digits/underscore', () => {
+  assert.equal(String(USERNAME_PATTERN), '/^[a-zA-Z0-9_]{3,20}$/');
+  for (const ok of ['abc', 'Alice_01', 'a'.repeat(20)]) assert.ok(USERNAME_PATTERN.test(ok), ok);
+  for (const bad of ['', 'ab', 'a'.repeat(21), 'has space', 'dash-name', 'ümlaut', 'a\nb', '<script>']) assert.ok(!USERNAME_PATTERN.test(bad), JSON.stringify(bad));
+  assert.equal(MIN_PASSWORD_LENGTH, 8);
+});
+
+// voteTooSoonDate parses the unlock date out of the server's VOTE_TOO_SOON message.
+const voteTooSoonDate = new Function(
+  sliceBetween('function voteTooSoonDate', 'function renderLeaderboard') + '\nreturn voteTooSoonDate;'
+)();
+
+test('voteTooSoonDate extracts the date from VOTE_TOO_SOON, null for anything else', () => {
+  assert.equal(voteTooSoonDate('VOTE_TOO_SOON: you can change your vote again on 2027-03-01'), '2027-03-01');
+  assert.equal(voteTooSoonDate('some other error'), null);
+  assert.equal(voteTooSoonDate(''), null);
+  assert.equal(voteTooSoonDate(null), null);
+  assert.equal(voteTooSoonDate('again on not-a-date'), null);
+});
+
+// normalizeAvatarUrl: lowercase the https:// scheme, reject other schemes.
+const normalizeAvatarUrl = new Function(
+  sliceBetween('function normalizeAvatarUrl', 'async function saveProfile') + '\nreturn normalizeAvatarUrl;'
+)();
+
+test('normalizeAvatarUrl normalizes scheme case and rejects non-https', () => {
+  assert.equal(normalizeAvatarUrl('HTTPS://example.com/a.png'), 'https://example.com/a.png');
+  assert.equal(normalizeAvatarUrl('https://example.com/a.png'), 'https://example.com/a.png');
+  assert.equal(normalizeAvatarUrl('http://example.com/a.png'), null);
+  assert.equal(normalizeAvatarUrl('javascript:alert(1)'), null);
+  assert.equal(normalizeAvatarUrl(''), '');
+  assert.equal(normalizeAvatarUrl(undefined), '');
+});
+
+// needsNvidiaWarning: pure form of the warning condition in showResults.
+const needsNvidiaWarning = new Function(
+  sliceBetween('function needsNvidiaWarning', 'function showResults') + '\nreturn needsNvidiaWarning;'
+)();
+
+test('needsNvidiaWarning fires only for nvidia answers on unsupported/manual distros', () => {
+  const { distros } = loadLogic({ ...BASELINE });
+  const nvidiaAuto = distros.find(d => d.nvidiaEase === 'auto');
+  const nvidiaManual = distros.find(d => d.nvidiaEase === 'manual');
+  const noNvidia = distros.find(d => !d.gpuSupport.includes('nvidia'));
+  assert.equal(needsNvidiaWarning('nvidia', nvidiaAuto), false);
+  assert.equal(needsNvidiaWarning('nvidia', nvidiaManual), true);
+  assert.equal(needsNvidiaWarning('nvidia', noNvidia), true);
+  assert.equal(needsNvidiaWarning('amd', noNvidia), false);
+  assert.equal(needsNvidiaWarning(undefined, noNvidia), false, 'missing answer (share link) must not warn');
+});
+
 const voteStateSrc = sliceBetween('function applyVotesSnapshot', '// Initialize');
 const { applyVotesSnapshot, applyLocalVote, leaderboardMedal } = new Function(
   voteStateSrc + '\nreturn { applyVotesSnapshot, applyLocalVote, leaderboardMedal };'
