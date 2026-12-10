@@ -3214,7 +3214,7 @@
       showModalEl('distroModal');
       setupTooltips();
 
-      const { data, error } = (await supabaseClient
+      let commentsResult = (await supabaseClient
         ?.from('comments')
         // Join the author's profile so the current username is shown, not the name
         // copied onto the comment at post time (which a freed username could reuse).
@@ -3222,6 +3222,18 @@
         .eq('distro', distroName)
         .order('created_at', { ascending: false })
         .limit(100)) ?? {};
+      // Before the H1 migration is applied there is no comments->profiles foreign key,
+      // so PostgREST rejects the embedded select. Fall back to the plain query; the
+      // render then uses the stored username (comment.profiles?.username ?? ...).
+      if (commentsResult.error && supabaseClient) {
+        commentsResult = await supabaseClient
+          .from('comments')
+          .select('*')
+          .eq('distro', distroName)
+          .order('created_at', { ascending: false })
+          .limit(100);
+      }
+      const { data, error } = commentsResult;
       if (requestId !== distroModalRequest) return false;
       if (error) console.error('DistroMatch: could not load comments', error);
 
