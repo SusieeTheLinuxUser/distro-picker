@@ -48,7 +48,7 @@
   <link rel="preload" href="https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbv2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKwBNntkaToggR7BYRbKPxDcwgknk-4.woff2" as="font" type="font/woff2" crossorigin>
   <!-- defer: the library must not block first paint; it still runs before DOMContentLoaded,
        so the client is created in the startup handler below. -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" integrity="sha384-iLddHTLokph6Omwoyid4XKxHaWa6w41BnoEj0q5oOrzmYPpHIKt1wyjReA7s//pP" crossorigin="anonymous" defer></script>
   <style>
     * {
       margin: 0;
@@ -3183,7 +3183,7 @@
               return `
               <div class="comment">
                 <div class="comment-header">
-                  <span class="comment-author">${escapeHtml(comment.username || 'Anonymous')}</span>
+                  <span class="comment-author">${escapeHtml(comment.profiles?.username ?? comment.username ?? 'Anonymous')}</span>
                   <div style="display: flex; align-items: center; gap: 1rem;">
                     <span class="comment-date">${new Date(comment.created_at).toLocaleDateString()}</span>
                     ${canDelete ? `<button onclick="deleteComment('${distroName}', ${escapeHtml(JSON.stringify(comment.id))})" style="background: var(--accent-tertiary); color: #0a0e27; border: none; padding: 0.3rem 0.8rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-family: 'Outfit', sans-serif;">Delete</button>` : ''}
@@ -3214,12 +3214,26 @@
       showModalEl('distroModal');
       setupTooltips();
 
-      const { data, error } = (await supabaseClient
+      let commentsResult = (await supabaseClient
         ?.from('comments')
-        .select('*')
+        // Join the author's profile so the current username is shown, not the name
+        // copied onto the comment at post time (which a freed username could reuse).
+        .select('*, profiles(username)')
         .eq('distro', distroName)
         .order('created_at', { ascending: false })
         .limit(100)) ?? {};
+      // Before the H1 migration is applied there is no comments->profiles foreign key,
+      // so PostgREST rejects the embedded select. Fall back to the plain query; the
+      // render then uses the stored username (comment.profiles?.username ?? ...).
+      if (commentsResult.error && supabaseClient) {
+        commentsResult = await supabaseClient
+          .from('comments')
+          .select('*')
+          .eq('distro', distroName)
+          .order('created_at', { ascending: false })
+          .limit(100);
+      }
+      const { data, error } = commentsResult;
       if (requestId !== distroModalRequest) return false;
       if (error) console.error('DistroMatch: could not load comments', error);
 

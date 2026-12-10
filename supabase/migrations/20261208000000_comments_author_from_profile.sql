@@ -6,9 +6,11 @@
 --      install does not scan existing comments under a write-blocking lock; the
 --      VALIDATE at the bottom of this file scans existing rows in its own statement and
 --      can be deferred to a maintenance window (safe to re-run either way).
---   2. Adds a BEFORE INSERT trigger on public.comments that overwrites new.username with
---      the username of the profile row for new.user_id. Clients can no longer attribute a
---      comment to someone else's name; the column stays, so existing reads keep working.
+--   2. Adds a BEFORE INSERT OR UPDATE trigger on public.comments that overwrites
+--      new.username with the username of the profile row for new.user_id, and forces
+--      new.created_at to now(). Clients can no longer attribute a comment to someone
+--      else's name or fake a created_at date (e.g. year 2999 to pin a comment on top);
+--      the column stays, so existing reads keep working.
 --      (After a rename, older comments keep the old name - only new comments follow.)
 --
 -- Safe to re-run: every statement is guarded (create or replace / existence checks).
@@ -61,6 +63,9 @@ begin
   if profile_username is not null then
     new.username := profile_username;
   end if;
+  -- created_at is always server-set, so a client cannot pin a comment on top with a
+  -- far-future date (or reorder comments by editing the column).
+  new.created_at := now();
   return new;
 end;
 $$;
@@ -75,7 +80,7 @@ begin
       and tgrelid = 'public.comments'::regclass
   ) then
     create trigger comments_username_from_profile
-      before insert on public.comments
+      before insert or update on public.comments
       for each row execute function public.set_comment_username_from_profile();
   end if;
 end $$;
