@@ -128,6 +128,90 @@ test('audit L2: an advanced distro is heavily penalized for beginners', () => {
   assert.notEqual(pick.difficulty, 'advanced', `beginner got advanced pick ${pick.name}`);
 });
 
+test('quality pass 2026-12: a beginner on an NVIDIA laptop never gets a hard or manual-NVIDIA distro', () => {
+  setAnswers({ 1: 'beginner', 2: 'laptop', 3: 'nvidia', 4: '8gb', 5: 'unsure', 6: 'any', 7: 'any', 8: 'any', 9: 'daily' });
+  const pick = calculateRecommendation();
+  assert.notEqual(pick.difficulty, 'advanced', `beginner got advanced pick ${pick.name}`);
+  assert.notEqual(pick.nvidiaEase, 'manual', `beginner got manual-NVIDIA pick ${pick.name}`);
+  assert.ok(pick.gpuSupport.includes('nvidia'), `${pick.name} lacks NVIDIA support`);
+  assert.ok(pick.laptopFriendly, `${pick.name} is not laptop-friendly`);
+});
+
+test('quality pass 2026-12: beginner + Arch base + NVIDIA + gaming must not pick manual-NVIDIA Garuda/Arch', () => {
+  setAnswers({ 1: 'beginner', 2: 'laptop', 3: 'nvidia', 4: '4gb', 5: 'no', 6: 'arch', 7: 'kde', 8: 'rolling', 9: 'gaming' });
+  const pick = calculateRecommendation();
+  assert.notEqual(pick.nvidiaEase, 'manual', `beginner got manual-NVIDIA pick ${pick.name}`);
+  assert.notEqual(pick.difficulty, 'advanced', `beginner got advanced pick ${pick.name}`);
+});
+
+test('quality pass 2026-12: a 4GB laptop user never gets a 16GB-recommended or non-laptop-friendly distro', () => {
+  setAnswers({ 1: 'beginner', 2: 'laptop', 3: 'nvidia', 4: '4gb', 5: 'no', 6: 'fedora', 7: 'kde', 8: 'rolling', 9: 'creative' });
+  const pick = calculateRecommendation();
+  assert.notEqual(pick.ramRecommended, '16gb', `4GB user got 16GB-recommended ${pick.name}`);
+  assert.ok(pick.laptopFriendly, `laptop user got non-laptop-friendly ${pick.name}`);
+});
+
+test('quality pass 2026-12: beginner picking independent + development must not get Qubes OS', () => {
+  setAnswers({ 1: 'beginner', 2: 'laptop', 3: 'intel', 4: '16gb', 5: 'no', 6: 'independent', 7: 'xfce', 8: 'stable', 9: 'development' });
+  const pick = calculateRecommendation();
+  assert.notEqual(pick.difficulty, 'advanced', `beginner got advanced pick ${pick.name}`);
+});
+
+test('quality pass 2026-12: beginner wanting an immutable distro gets the least-hard immutable option, not Bazzite/NixOS', () => {
+  setAnswers({ 1: 'beginner', 2: 'laptop', 3: 'nvidia', 4: '8gb', 5: 'yes', 6: 'any', 7: 'any', 8: 'any', 9: 'daily' });
+  const pick = calculateRecommendation();
+  assert.ok(pick.immutable, `pick ${pick.name} is not immutable`);
+  assert.notEqual(pick.difficulty, 'advanced', `beginner got advanced pick ${pick.name}`);
+});
+
+test('quality pass 2026-12 sweep: no clearly bad pick in any of the 216,000 answer sets (non-server)', () => {
+  // Invariants for non-server use: beginners never get advanced distros, NVIDIA users
+  // never get unsupported GPUs or manual-setup distros at low experience, 4GB users
+  // never get 16GB distros, laptop users never get non-laptop-friendly distros.
+  (function rec(qi) {
+    if (qi === quizQuestions.length) {
+      if (answers[9] === 'server') return;
+      const pick = calculateRecommendation();
+      if (answers[1] === 'beginner') {
+        // Skip combos where the immutable/server filters leave only advanced distros
+        // (e.g. immutable + independent base): the hard preferences force the pick.
+        const eligible = distros.filter(d => {
+          if (answers[5] === 'yes' && !d.immutable) return false;
+          if (answers[5] === 'no' && d.immutable) return false;
+          return true;
+        });
+        if (eligible.some(d => d.difficulty !== 'advanced')) {
+          assert.notEqual(pick.difficulty, 'advanced',
+            `beginner got advanced pick ${pick.name} for ${JSON.stringify(answers)}`);
+        }
+      }
+      if (answers[3] === 'nvidia') {
+        assert.ok(pick.gpuSupport.includes('nvidia'),
+          `NVIDIA user got ${pick.name} without NVIDIA support for ${JSON.stringify(answers)}`);
+        if (answers[1] === 'beginner' || answers[1] === 'some') {
+          assert.notEqual(pick.nvidiaEase, 'manual',
+            `low-experience NVIDIA user got manual-setup ${pick.name} for ${JSON.stringify(answers)}`);
+        }
+      }
+      if (answers[4] === '4gb') {
+        assert.notEqual(pick.ramRecommended, '16gb',
+          `4GB user got 16GB-recommended ${pick.name} for ${JSON.stringify(answers)}`);
+      }
+      if (answers[2] === 'laptop') {
+        assert.ok(pick.laptopFriendly,
+          `laptop user got non-laptop-friendly ${pick.name} for ${JSON.stringify(answers)}`);
+      }
+      return;
+    }
+    const q = quizQuestions[qi];
+    for (const opt of q.options) {
+      answers[q.id] = opt.value;
+      rec(qi + 1);
+    }
+    delete answers[q.id];
+  })(0);
+});
+
 test('gpuLabels is declared before the parse-time startup render (regression, PR #39 review)', () => {
   // On a fresh load with a share hash, the init block calls renderQuestion() -> showResults()
   // -> gpuLabel() while the script is still evaluating, so the const must already be initialized.

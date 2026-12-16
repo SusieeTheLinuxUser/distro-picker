@@ -86,6 +86,7 @@ Change `answers` (values come from `quizQuestions` options). This relies on the 
 ## Gotchas from past PRs
 
 - **#12 scoring bugs:** compare the **user's** answer to the distro field (it once checked `distro.release === 'semi'` alone, so every semi-rolling distro got +15). Treat `'any'` on either side as a match. Check `gpuSupport` is right: wrong NVIDIA flags give −40. The progress bar counts from question 1, not 0.
+- **2026-12 quality pass scoring:** hard-ish penalties so bad picks can't win: beginner + advanced difficulty −200, beginner + intermediate −15, laptop + non-laptop-friendly distro −100, 4GB RAM + 16GB-recommended distro −150, manual NVIDIA setup (`nvidiaEase: 'manual'`) for beginner/some experience −35. Guarded by a 216k-combo sweep test in `tests/quiz-coverage.test.js`.
 - Immutable preference answers are hard constraints: `yes` only recommends immutable distros, `no` only traditional distros, and `unsure` keeps the full pool. Server/headless only recommends distros marked for server use.
 - Quiz question changes move keyboard focus to the new heading; section navigation returns to the top of the page. Background audio starts only after the user unmutes it.
 - When adding a distro, fill every field the scoring reads, or it silently scores low.
