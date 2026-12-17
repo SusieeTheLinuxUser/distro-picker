@@ -399,6 +399,18 @@
       outline-offset: 2px;
     }
 
+    /* Visible keyboard focus for everything else interactive (nav buttons, links,
+       form fields, modal close buttons) — the browser default is not tuned for the
+       dark theme (a11y pass 2026-12) */
+    button:focus-visible,
+    a:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible,
+    select:focus-visible {
+      outline: 2px solid var(--accent-secondary);
+      outline-offset: 2px;
+    }
+
     .option-label {
       font-size: 1.1rem;
       font-weight: 600;
@@ -739,7 +751,6 @@
     }
 
     .comment-form textarea:focus {
-      outline: none;
       border-color: var(--accent-primary);
     }
 
@@ -1184,8 +1195,10 @@
       <h2 id="authTitle" style="color: var(--accent-primary); margin-bottom: 1.5rem;">Log In</h2>
       <form onsubmit="handleAuthSubmit(); return false;" style="display: flex; flex-direction: column; gap: 1rem;">
         <div id="authAlert" class="visually-hidden" role="alert"></div>
-        <input id="authUsername" type="text" aria-label="Username" placeholder="Username" autocomplete="username" style="padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-family: 'Outfit', sans-serif;">
-        <input id="authPassword" type="password" aria-label="Password" placeholder="Password" autocomplete="current-password" style="padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-family: 'Outfit', sans-serif;">
+        <label for="authUsername" style="font-size: 0.85rem; color: var(--text-secondary);">Username</label>
+        <input id="authUsername" type="text" placeholder="Username" autocomplete="username" style="padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-family: 'Outfit', sans-serif;">
+        <label for="authPassword" style="font-size: 0.85rem; color: var(--text-secondary);">Password</label>
+        <input id="authPassword" type="password" placeholder="Password" autocomplete="current-password" style="padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-family: 'Outfit', sans-serif;">
         <button type="submit" class="btn btn-primary" id="authSubmitBtn">Log In</button>
         <div id="passkeyLoginRow">
           <button type="button" class="btn btn-secondary" onclick="handleSignInWithPasskey()" style="width: 100%;">🔑 Sign in with a passkey</button>
@@ -1486,7 +1499,7 @@
         description: 'Ubuntu-based distro by System76. Excellent for gaming and development, great NVIDIA support.',
         tags: ['Gaming', 'NVIDIA', 'COSMIC', 'User-friendly'],
         useCase: ['daily', 'gaming', 'development'],
-        website: 'https://pop.system76.com/',
+        website: 'https://system76.com/pop', // pop.system76.com redirects here (checked 2026-12)
         gpuSupport: ['nvidia', 'amd', 'intel'],
         laptopFriendly: true,
         ramRecommended: '8gb',
@@ -2655,11 +2668,12 @@
         if (experience === 'some' && (distro.difficulty === 'beginner' || distro.difficulty === 'some')) add(25);
         if (experience === 'intermediate' && distro.difficulty !== 'beginner') add(20);
         if (experience === 'advanced' && distro.difficulty === 'advanced') add(25);
-        if (experience === 'beginner' && distro.difficulty === 'advanced') score -= 60; // advanced distros are a bad beginner pick (audit L2)
+        if (experience === 'beginner' && distro.difficulty === 'advanced') score -= 200; // advanced distros are a bad beginner pick (audit L2)
+        if (experience === 'beginner' && distro.difficulty === 'intermediate') score -= 15; // mild mismatch, keeps beginners off intermediate-only pools
 
         // Hardware type - strongly favor laptop-friendly distros for laptop users
         if (deviceType === 'laptop' && distro.laptopFriendly) add(35);
-        if (deviceType === 'laptop' && !distro.laptopFriendly) score -= 20;
+        if (deviceType === 'laptop' && !distro.laptopFriendly) score -= 100; // a non-laptop distro on a laptop is a near-hard constraint
         if (deviceType === 'desktop' && !distro.laptopFriendly) add(10);
         if (deviceType === 'both' && distro.laptopFriendly) add(15);
 
@@ -2672,6 +2686,8 @@
           } else {
             score -= 40; // Heavy penalty for lack of NVIDIA support
           }
+          // Manual NVIDIA driver setup is a bad pick for less experienced users
+          if (distro.nvidiaEase === 'manual' && (experience === 'beginner' || experience === 'some')) score -= 35;
         }
         if (gpu === 'amd' && distro.gpuSupport.includes('amd')) add(20);
         if (gpu === 'intel' && distro.gpuSupport.includes('intel')) add(15);
@@ -2679,7 +2695,7 @@
         // RAM-based recommendations
         if (ram === '4gb') {
           if (distro.ramRecommended === '4gb') add(30);
-          if (distro.ramRecommended === '16gb') score -= 25; // Penalize heavy distros
+          if (distro.ramRecommended === '16gb') score -= 150; // Penalize heavy distros (a 16GB distro on a 4GB machine is a bad pick)
         }
         if (ram === '8gb') {
           if (distro.ramRecommended === '8gb') add(20);
