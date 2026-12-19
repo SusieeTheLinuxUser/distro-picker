@@ -56,4 +56,6 @@ test('H1 comments->profiles FK does not collide with a default comments_user_id_
   assert.doesNotMatch(code, /\bcomments_user_id_fkey\b/, 'SQL still uses the default FK name comments_user_id_fkey');
   assert.match(code, /confrelid\s*=\s*'public\.profiles'::regclass/, 'existence check must look for an FK to profiles, not a name');
   assert.match(sql, /drop constraint if exists comments_user_id_profiles_fkey/, 'rollback must drop only the new FK');
+  // An FK to profiles under another name makes step 1 skip; a VALIDATE by the new name would then fail.
+  assert.doesNotMatch(code, /^\s*alter table public\.comments validate constraint comments_user_id_profiles_fkey/m, 'VALIDATE must not assume the new FK name exists');
 });

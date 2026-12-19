@@ -3931,8 +3931,9 @@
         return;
       }
       // Escape while an IME is composing (CJK input) only cancels the composition; it must
-      // not close the dialog and lose the comment being typed.
-      if (e.key !== 'Escape' || e.isComposing) return;
+      // not close the dialog and lose the comment being typed. Safari ends the composition
+      // first and sends that Escape with isComposing false but keyCode 229.
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
       const topmostModal = Array.from(document.querySelectorAll('.modal.active')).at(-1);
       if (topmostModal?.id === 'distroModal') closeModal();
       else if (topmostModal?.id === 'authModal') closeAuthModal();

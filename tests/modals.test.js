@@ -69,7 +69,9 @@ test('Escape during IME composition does not close the dialog', () => {
 
   for (const fn of listeners) fn({ key: 'Escape', isComposing: true });
   assert.deepEqual(closed, [], 'Escape that only cancels an IME composition closed the dialog');
-  for (const fn of listeners) fn({ key: 'Escape', isComposing: false });
+  for (const fn of listeners) fn({ key: 'Escape', isComposing: false, keyCode: 229 }); // Safari
+  assert.deepEqual(closed, [], 'Safari composition-cancel Escape (keyCode 229) closed the dialog');
+  for (const fn of listeners) fn({ key: 'Escape', isComposing: false, keyCode: 27 });
   assert.deepEqual(closed, ['closeModal']);
 });
 

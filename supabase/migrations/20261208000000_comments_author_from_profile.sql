@@ -47,7 +47,22 @@ end $$;
 
 -- Validate existing rows in a separate step (this one scans; run it in a maintenance
 -- window if the table is large). Safe to re-run: re-validating is a no-op.
-alter table public.comments validate constraint comments_user_id_profiles_fkey;
+-- Validates whichever comments->profiles FK exists (step 1 skips adding one when an FK
+-- to profiles already exists under another name).
+do $
+declare
+  fk text;
+begin
+  for fk in
+    select conname from pg_constraint
+    where contype = 'f'
+      and conrelid = 'public.comments'::regclass
+      and confrelid = 'public.profiles'::regclass
+      and not convalidated
+  loop
+    execute format('alter table public.comments validate constraint %I', fk);
+  end loop;
+end $;
 
 -- 2. Trigger function: the stored author name always comes from the profile
 create or replace function public.set_comment_username_from_profile()
