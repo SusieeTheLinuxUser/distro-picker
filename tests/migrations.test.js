@@ -59,3 +59,11 @@ test('H1 comments->profiles FK does not collide with a default comments_user_id_
   // An FK to profiles under another name makes step 1 skip; a VALIDATE by the new name would then fail.
   assert.doesNotMatch(code, /^\s*alter table public\.comments validate constraint comments_user_id_profiles_fkey/m, 'VALIDATE must not assume the new FK name exists');
 });
+
+test('dollar-quote delimiters are never a lone $ (do $$ ... end $$;)', () => {
+  for (const f of migrationFiles()) {
+    const code = fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8')
+      .split('\n').filter(l => !l.trim().startsWith('--')).join('\n');
+    assert.doesNotMatch(code, /(?<!\$)\$(?!\$)/, `${f}: lone "$" (broken dollar quote)`);
+  }
+});

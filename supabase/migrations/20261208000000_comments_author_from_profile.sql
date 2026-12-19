@@ -49,7 +49,7 @@ end $$;
 -- window if the table is large). Safe to re-run: re-validating is a no-op.
 -- Validates whichever comments->profiles FK exists (step 1 skips adding one when an FK
 -- to profiles already exists under another name).
-do $
+do $$
 declare
   fk text;
 begin
@@ -62,7 +62,7 @@ begin
   loop
     execute format('alter table public.comments validate constraint %I', fk);
   end loop;
-end $;
+end $$;
 
 -- 2. Trigger function: the stored author name always comes from the profile
 create or replace function public.set_comment_username_from_profile()
