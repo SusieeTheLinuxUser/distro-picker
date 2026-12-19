@@ -2,7 +2,11 @@
 --
 -- What it does:
 --   1. Adds an FK from public.comments.user_id to public.profiles(id) (ON DELETE CASCADE,
---      so a deleted user's comments go away with them). It is added NOT VALID so the
+--      so a deleted user's comments go away with them), named comments_user_id_profiles_fkey.
+--      It is skipped only when an FK to profiles already exists. (It must not reuse the
+--      default name comments_user_id_fkey: a table created with
+--      "user_id uuid references auth.users" already has an FK of that name, so a name
+--      check would silently skip this step and the rollback would drop the auth.users FK.) It is added NOT VALID so the
 --      install does not scan existing comments under a write-blocking lock; the
 --      VALIDATE at the bottom of this file scans existing rows in its own statement and
 --      can be deferred to a maintenance window (safe to re-run either way).
@@ -18,7 +22,7 @@
 -- How to roll back:
 --   drop trigger if exists comments_username_from_profile on public.comments;
 --   drop function if exists public.set_comment_username_from_profile();
---   alter table public.comments drop constraint if exists comments_user_id_fkey;
+--   alter table public.comments drop constraint if exists comments_user_id_profiles_fkey;
 --
 -- NOT applied yet - review and apply via the Supabase dashboard / CLI after checking the
 -- pre-conditions below. Pre-condition for the FK: no orphaned comments (run the
@@ -30,11 +34,12 @@ do $$
 begin
   if not exists (
     select 1 from pg_constraint
-    where conname = 'comments_user_id_fkey'
+    where contype = 'f'
       and conrelid = 'public.comments'::regclass
+      and confrelid = 'public.profiles'::regclass
   ) then
     alter table public.comments
-      add constraint comments_user_id_fkey
+      add constraint comments_user_id_profiles_fkey
       foreign key (user_id) references public.profiles (id) on delete cascade
       not valid;
   end if;
@@ -42,7 +47,7 @@ end $$;
 
 -- Validate existing rows in a separate step (this one scans; run it in a maintenance
 -- window if the table is large). Safe to re-run: re-validating is a no-op.
-alter table public.comments validate constraint comments_user_id_fkey;
+alter table public.comments validate constraint comments_user_id_profiles_fkey;
 
 -- 2. Trigger function: the stored author name always comes from the profile
 create or replace function public.set_comment_username_from_profile()

@@ -3105,9 +3105,11 @@
       if (!modal.classList.contains('active')) modalOpeners.push(document.activeElement);
       modal.classList.add('active');
       setBackgroundInert(modal);
-      // Don't focus an outbound link: Enter would leave the site. The title is the logged-out fallback.
-      const initialFocus = modal.querySelector('input:not([type="hidden"]), textarea, select')
-        || modal.querySelector('#distroModalTitle')
+      // Don't focus an outbound link: Enter would leave the site. The distro dialog starts on
+      // its title, not the comment box at the bottom: focusing the textarea scrolled the
+      // dialog past the distro info and popped up the phone keyboard for signed-in users.
+      const initialFocus = modal.querySelector('#distroModalTitle')
+        || modal.querySelector('input:not([type="hidden"]), textarea, select')
         || modal.querySelector('.modal-close');
       initialFocus?.focus();
     }
@@ -3880,27 +3882,19 @@
       alert(message);
     }
 
-    // Close modal on click outside
-    document.getElementById('distroModal').addEventListener('click', (e) => {
-      if (e.target.id === 'distroModal') {
-        closeModal();
-      }
-    });
-    document.getElementById('authModal').addEventListener('click', (e) => {
-      if (e.target.id === 'authModal') {
-        closeAuthModal();
-      }
-    });
-    document.getElementById('profileModal').addEventListener('click', (e) => {
-      if (e.target.id === 'profileModal') {
-        closeProfileModal();
-      }
-    });
-    document.getElementById('compareModal').addEventListener('click', (e) => {
-      if (e.target.id === 'compareModal') {
-        closeCompareModal();
-      }
-    });
+    // Close modal on click outside. The press must start on the backdrop too: a text
+    // selection dragged out of the dialog ends in a click on the backdrop, which used to
+    // close the dialog and throw away a typed comment.
+    [['distroModal', closeModal], ['authModal', closeAuthModal], ['profileModal', closeProfileModal], ['compareModal', closeCompareModal]]
+      .forEach(([id, close]) => {
+        const modal = document.getElementById(id);
+        let pressedOnBackdrop = false;
+        modal.addEventListener('pointerdown', (e) => { pressedOnBackdrop = e.target === modal; });
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal && pressedOnBackdrop) close();
+          pressedOnBackdrop = false;
+        });
+      });
 
     // Div buttons (quiz options, distro cards) need manual Enter/Space activation
     document.addEventListener('keydown', (e) => {
@@ -3936,7 +3930,9 @@
         focusables[next].focus();
         return;
       }
-      if (e.key !== 'Escape') return;
+      // Escape while an IME is composing (CJK input) only cancels the composition; it must
+      // not close the dialog and lose the comment being typed.
+      if (e.key !== 'Escape' || e.isComposing) return;
       const topmostModal = Array.from(document.querySelectorAll('.modal.active')).at(-1);
       if (topmostModal?.id === 'distroModal') closeModal();
       else if (topmostModal?.id === 'authModal') closeAuthModal();

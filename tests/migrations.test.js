@@ -46,3 +46,14 @@ test('every migration is idempotent and documents what it does and how to roll b
     assert.doesNotMatch(sql, /^\s*truncate\b/im, `${f}: truncates`);
   }
 });
+
+test('H1 comments->profiles FK does not collide with a default comments_user_id_fkey to auth.users', () => {
+  const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, '20261208000000_comments_author_from_profile.sql'), 'utf8');
+  const code = sql.split('\n').filter(l => !l.trim().startsWith('--')).join('\n');
+  // A comments table created with "user_id uuid references auth.users" already has an FK
+  // named comments_user_id_fkey: checking by that name would skip the profiles FK, and the
+  // rollback would drop the auth.users FK.
+  assert.doesNotMatch(code, /\bcomments_user_id_fkey\b/, 'SQL still uses the default FK name comments_user_id_fkey');
+  assert.match(code, /confrelid\s*=\s*'public\.profiles'::regclass/, 'existence check must look for an FK to profiles, not a name');
+  assert.match(sql, /drop constraint if exists comments_user_id_profiles_fkey/, 'rollback must drop only the new FK');
+});
