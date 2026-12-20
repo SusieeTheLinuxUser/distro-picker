@@ -391,6 +391,9 @@ test('mobile/a11y guards: grids clamp to 100%, wiki terms show focus, skip link 
   // The temp textarea is removed right after the copy; focus must go back to the
   // element that had it (the Share button), not drop to <body>.
   assert.match(fb, /const prevFocus = document\.activeElement/);
+  // Check presence first: indexOf returns -1 for a missing call, which would
+  // wrongly satisfy the ordering assertion below.
+  assert.ok(fb.indexOf('ta.remove()') !== -1, 'fallbackCopyText must remove the temp textarea');
   assert.ok(fb.indexOf('ta.remove()') < fb.indexOf('prevFocus.focus()'),
     'focus must be restored after ta.remove()');
 });
