@@ -2949,6 +2949,7 @@
       document.body.appendChild(ta);
       // execCommand('copy') only copies a selection in the focused element; iOS
       // additionally needs setSelectionRange (select() alone selects nothing there).
+      const prevFocus = document.activeElement;
       ta.focus();
       ta.select();
       ta.setSelectionRange(0, ta.value.length);
@@ -2959,6 +2960,8 @@
         ok = false;
       }
       ta.remove();
+      // The temp textarea is gone; hand focus back instead of dropping it to <body>.
+      if (prevFocus && document.contains(prevFocus)) prevFocus.focus();
       if (!ok) window.prompt('Copy your result link:', text);
       report(ok);
     }

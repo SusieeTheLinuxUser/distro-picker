@@ -388,4 +388,9 @@ test('mobile/a11y guards: grids clamp to 100%, wiki terms show focus, skip link 
   assert.ok(fb.indexOf('ta.focus()') !== -1 && fb.indexOf('ta.focus()') < fb.indexOf('ta.select()'),
     'fallbackCopyText must focus the textarea before select()');
   assert.match(fb, /ta\.setSelectionRange\(0, ta\.value\.length\)/);
+  // The temp textarea is removed right after the copy; focus must go back to the
+  // element that had it (the Share button), not drop to <body>.
+  assert.match(fb, /const prevFocus = document\.activeElement/);
+  assert.ok(fb.indexOf('ta.remove()') < fb.indexOf('prevFocus.focus()'),
+    'focus must be restored after ta.remove()');
 });
