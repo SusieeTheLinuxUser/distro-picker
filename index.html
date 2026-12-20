@@ -272,6 +272,10 @@
       margin: 0 auto;
       padding: 3rem 2rem;
       min-height: calc(100vh - 400px);
+      /* The sticky nav (~80px tall) sits on top of the skip-link target after the
+         jump; keep the target clear of it (the nav is static on phones, where
+         this margin simply has no effect) */
+      scroll-margin-top: 100px;
     }
 
     /* Sections */
@@ -393,7 +397,8 @@
 
     .option:focus-visible,
     .alt-card:focus-visible,
-    .distro-card:focus-visible {
+    .distro-card:focus-visible,
+    .wiki-term:focus-visible {
       border-color: var(--accent-secondary);
       outline: 2px solid var(--accent-secondary);
       outline-offset: 2px;
@@ -553,7 +558,9 @@
 
     .alt-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      /* min(250px, 100%) so narrow phones (e.g. 280px foldables) don't clip the
+         cards: body{overflow-x:hidden} would cut the overflowing track off */
+      grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
       gap: 1.5rem;
     }
 
@@ -2940,7 +2947,11 @@
       ta.style.position = 'fixed';
       ta.style.opacity = '0';
       document.body.appendChild(ta);
+      // execCommand('copy') only copies a selection in the focused element; iOS
+      // additionally needs setSelectionRange (select() alone selects nothing there).
+      ta.focus();
       ta.select();
+      ta.setSelectionRange(0, ta.value.length);
       let ok = false;
       try {
         ok = document.execCommand('copy');
@@ -3144,7 +3155,7 @@
         <h2 id="distroModalTitle" tabindex="-1" style="color: var(--accent-primary); margin-bottom: 1rem;">${distro.name}</h2>
         <p style="color: var(--text-secondary); margin-bottom: 2rem; font-size: 1.1rem;">${distro.description}</p>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 1rem; margin-bottom: 2rem;">
           <div class="detail-item">
             <div class="detail-label">Base</div>
             <div class="detail-value">${capitalizeFirst(distro.base)}</div>
