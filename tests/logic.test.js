@@ -388,4 +388,4 @@ test('mobile/a11y guards: grids clamp to 100%, wiki terms show focus, skip link 
   assert.ok(fb.indexOf('ta.focus()') !== -1 && fb.indexOf('ta.focus()') < fb.indexOf('ta.select()'),
     'fallbackCopyText must focus the textarea before select()');
   assert.match(fb, /ta\.setSelectionRange\(0, ta\.value\.length\)/);
-}););
+});
