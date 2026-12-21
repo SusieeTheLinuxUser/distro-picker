@@ -366,3 +366,34 @@ test('dialog tooltip and comment text stay usable', () => {
   assert.equal(focus.includes('#distroModalTitle'), true);
   assert.match(sliceBetween('function setBackgroundInert', 'function showModalEl'), /el\.id !== 'tooltip'/);
 });
+
+test('mobile/a11y guards: grids clamp to 100%, wiki terms show focus, skip link clears the sticky nav, copy fallback focuses', () => {
+  // Narrow phones must not clip grid cards (body{overflow-x:hidden} cuts overflow off):
+  // .distro-grid and .result-details already use min(...,100%); .alt-grid and the distro
+  // dialog's detail grid must too.
+  const altGrid = html.slice(html.indexOf('.alt-grid {'), html.indexOf('.alt-card {'));
+  assert.match(altGrid, /minmax\(min\(250px, 100%\), 1fr\)/, '.alt-grid must clamp its track to the container');
+  assert.match(html, /minmax\(min\(150px, 100%\), 1fr\)/, 'distro dialog detail grid must clamp its track');
+  // Keyboard focus on wiki terms (quiz questions, bootloader text) needs a visible outline.
+  const focusRule = html.slice(html.indexOf('.option:focus-visible'), html.indexOf('.option-label {'));
+  assert.match(focusRule, /\.wiki-term:focus-visible/, '.wiki-term missing from the :focus-visible outline rule');
+  assert.match(focusRule, /outline:\s*2px solid/);
+  // The skip link must land clear of the sticky nav (~80px), not underneath it.
+  const container = html.slice(html.indexOf('.container {'), html.indexOf('/* Sections */'));
+  assert.match(container, /scroll-margin-top:\s*\d+px/, '.container needs scroll-margin-top for the skip link');
+  // The execCommand copy fallback must focus the temp textarea before selecting:
+  // iOS only copies a selection in the focused element.
+  const uiSrc = sliceBetween('// Share & compare UI', '// Explore');
+  const fb = uiSrc.slice(uiSrc.indexOf('function fallbackCopyText'));
+  assert.ok(fb.indexOf('ta.focus()') !== -1 && fb.indexOf('ta.focus()') < fb.indexOf('ta.select()'),
+    'fallbackCopyText must focus the textarea before select()');
+  assert.match(fb, /ta\.setSelectionRange\(0, ta\.value\.length\)/);
+  // The temp textarea is removed right after the copy; focus must go back to the
+  // element that had it (the Share button), not drop to <body>.
+  assert.match(fb, /const prevFocus = document\.activeElement/);
+  // Check presence first: indexOf returns -1 for a missing call, which would
+  // wrongly satisfy the ordering assertion below.
+  assert.ok(fb.indexOf('ta.remove()') !== -1, 'fallbackCopyText must remove the temp textarea');
+  assert.ok(fb.indexOf('ta.remove()') < fb.indexOf('prevFocus.focus()'),
+    'focus must be restored after ta.remove()');
+});
