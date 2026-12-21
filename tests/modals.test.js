@@ -139,7 +139,7 @@ function commentPage() {
   Object.assign(page, new Function(
     'document', 'supabaseClient', 'distros', 'currentUser', 'supabaseInitSettled', 'showModalEl',
     'hideModalEl', 'setupTooltips', 'capitalizeFirst', 'gpuLabel', 'escapeHtml', 'alert', 'confirm',
-    src + '\nreturn { showDistroModal, submitComment, deleteComment };'
+    src + '\nreturn { showDistroModal, submitComment, deleteComment, setUser: (u) => { currentUser = u; } };'
   )(
     document, supabaseClient, [distro], { id: 'u1', username: 'alice' }, true,
     () => { page.opened++; page.active = true; els.distroModalTitle.focus(); },
@@ -189,6 +189,21 @@ test('text posted while the comments were still loading does not stay in the box
   page.submitComment('Ubuntu');
   await page.answer({ data: [] }); // the first load repaints the dialog, draft included
   await page.answer({ error: null }); // then the post finishes
+  await page.answer({ data: [] });
+  assert.equal(page.el('commentInput').value, '');
+});
+
+test('a draft never carries over to another account signing in from another tab', async () => {
+  const page = commentPage();
+  page.showDistroModal('Ubuntu');
+  await page.answer({ data: [] });
+  page.el('commentInput').value = 'private draft of alice';
+  page.setUser(null);
+  page.showDistroModal('Ubuntu');
+  assert.equal(page.el('commentInput'), undefined, 'the form must go away at once on sign-out');
+  page.setUser({ id: 'u2', username: 'bob' });
+  page.showDistroModal('Ubuntu');
+  await page.answer({ data: [] });
   await page.answer({ data: [] });
   assert.equal(page.el('commentInput').value, '');
 });

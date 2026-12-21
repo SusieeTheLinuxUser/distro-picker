@@ -3240,14 +3240,17 @@
       // Whether this render skips the comments query (client not created yet).
       const commentsSkipped = !supabaseClient;
       distroModalCommentsSkipped = commentsSkipped;
-      distroModalRenderedUserId = currentUser ? currentUser.id : null;
+      const userId = currentUser ? currentUser.id : null;
+      const sameAccount = distroModalRenderedUserId === userId;
+      distroModalRenderedUserId = userId;
 
       // Open the dialog right away with a "Loading comments…" placeholder (audit L13),
       // then fill the comments in when the query returns; distroModalRequest guards the race.
-      // A refresh of the dialog that is already open (comment posted/deleted, account changed)
-      // skips the placeholder: painting it would wipe a typed draft before it is read below,
-      // and showModalEl would jump back up to the title.
-      const refreshing = document.getElementById('distroModal').classList.contains('active')
+      // A refresh of the dialog that is already open (comment posted/deleted) skips
+      // the placeholder: painting it would wipe a typed draft before it is read below, and
+      // showModalEl would jump back up to the title. After an account change the full repaint is
+      // wanted: the old user's form and draft must not stay for the next one.
+      const refreshing = sameAccount && document.getElementById('distroModal').classList.contains('active')
         && document.getElementById('distroModalTitle')?.textContent === distroName;
       if (!refreshing) {
         renderDistroModal(distro, distroName, [], 'loading', false, commentsSkipped);
@@ -3414,7 +3417,7 @@
       // tab must not leave this one showing a signed-in user (audit L12).
       // Re-render an open distro dialog when the account changed in another tab (same
       // condition as the startup refresh), so the comment form matches the current user.
-      // showDistroModal preserves a typed draft across its own reload.
+      // showDistroModal drops a typed draft then: it belongs to the previous account.
       const refreshOpenDistroModal = () => {
         const modal = document.getElementById('distroModal');
         const name = document.getElementById('distroModalTitle')?.textContent;
