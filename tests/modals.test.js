@@ -98,3 +98,135 @@ test('the distro dialog opens focused on its title, not the comment box', () => 
   showModalEl('authModal');
   assert.equal(focused, 'textarea');
 });
+
+// Comment + dialog code run together against a fake page. Setting modalContent.innerHTML
+// builds fresh comment controls, like the browser does.
+function commentPage() {
+  const src = sliceBetween('let distroModalRequest', '// Auth - Supabase');
+  let els = {};
+  const page = { focused: null, opened: 0, active: false, pending: [], inserted: [] };
+  const control = (id) => ({ id, value: '', textContent: '', focus() { page.focused = this; } });
+  const distroModal = {
+    classList: { contains: () => page.active },
+    querySelector: (sel) => els[sel.slice(1)] || null
+  };
+  const document = {
+    get activeElement() { return page.focused; },
+    contains: (el) => Object.values(els).includes(el),
+    getElementById: (id) => id === 'distroModal' ? distroModal : id === 'modalContent' ? {
+      set innerHTML(markup) {
+        els = {};
+        for (const [, elId] of markup.matchAll(/id="(\w+)"/g)) els[elId] = control(elId);
+        els.distroModalTitle.textContent = 'Ubuntu';
+      }
+    } : els[id] || null
+  };
+  // Every request stays pending until the test answers it.
+  const request = () => new Promise(resolve => page.pending.push(resolve));
+  const read = { select: () => read, eq: () => read, order: () => read, limit: request };
+  const supabaseClient = {
+    from: () => ({
+      select: () => read,
+      insert: (row) => { page.inserted.push(row.body); return request(); },
+      delete: () => ({ eq: () => ({ eq: request }) })
+    })
+  };
+  const distro = {
+    name: 'Ubuntu', description: '', base: 'debian', release: 'stable', difficulty: 'beginner',
+    gpuSupport: [], tags: [], website: '', bootloader: 'GRUB'
+  };
+  const text = (s) => String(s);
+  Object.assign(page, new Function(
+    'document', 'supabaseClient', 'distros', 'currentUser', 'supabaseInitSettled', 'showModalEl',
+    'hideModalEl', 'setupTooltips', 'capitalizeFirst', 'gpuLabel', 'escapeHtml', 'alert', 'confirm',
+    src + '\nreturn { showDistroModal, submitComment, deleteComment };'
+  )(
+    document, supabaseClient, [distro], { id: 'u1', username: 'alice' }, true,
+    () => { page.opened++; page.active = true; els.distroModalTitle.focus(); },
+    () => { page.active = false; }, () => {}, text, text, text, () => {}, () => true
+  ));
+  page.el = (id) => els[id];
+  page.answer = async (result) => {
+    page.pending.shift()(result);
+    await new Promise(setImmediate);
+  };
+  return page;
+}
+
+test('deleting an old comment keeps the comment being typed', async () => {
+  const page = commentPage();
+  page.showDistroModal('Ubuntu');
+  await page.answer({ data: [] });
+  page.el('commentInput').value = 'half-typed review';
+  page.deleteComment('Ubuntu', 1);
+  await page.answer({ error: null });
+  assert.equal(page.el('commentInput').value, 'half-typed review', 'wiped while the comments reload');
+  await page.answer({ data: [] });
+  assert.equal(page.el('commentInput').value, 'half-typed review', 'wiped after the comments reloaded');
+  assert.equal(page.opened, 1, 'a refresh must not re-open the dialog (it jumps to the title)');
+});
+
+test('posting a comment clears the sent text, keeps newer text and keeps focus on Post', async () => {
+  const page = commentPage();
+  page.showDistroModal('Ubuntu');
+  await page.answer({ data: [] });
+  page.el('commentInput').value = 'first';
+  page.el('commentSubmit').focus();
+  page.submitComment('Ubuntu');
+  await page.answer({ error: null });
+  assert.equal(page.el('commentInput').value, '');
+  page.el('commentInput').value = 'second';
+  await page.answer({ data: [] });
+  assert.deepEqual(page.inserted, ['first']);
+  assert.equal(page.el('commentInput').value, 'second');
+  assert.equal(page.focused, page.el('commentSubmit'));
+});
+
+test('text posted while the comments were still loading does not stay in the box', async () => {
+  const page = commentPage();
+  page.showDistroModal('Ubuntu');
+  page.el('commentInput').value = 'quick one';
+  page.submitComment('Ubuntu');
+  await page.answer({ data: [] }); // the first load repaints the dialog, draft included
+  await page.answer({ error: null }); // then the post finishes
+  await page.answer({ data: [] });
+  assert.equal(page.el('commentInput').value, '');
+});
+
+test('Save during an avatar upload is refused, and a failed upload can be retried', async () => {
+  const src = sliceBetween('let avatarUploads', 'async function changePassword');
+  const els = {};
+  const document = { getElementById: (id) => (els[id] ||= { value: '', textContent: '', style: {} }) };
+  els.profileUsername = { value: 'alice' };
+  let finishUpload;
+  const saved = [];
+  const supabaseClient = {
+    storage: { from: () => ({
+      upload: () => new Promise(resolve => { finishUpload = resolve; }),
+      getPublicUrl: () => ({ data: { publicUrl: 'https://x.test/avatar?width=128' } })
+    }) },
+    from: () => ({ update: (row) => { saved.push(row); return { eq: async () => ({ error: null }) }; } })
+  };
+  const errors = [];
+  const { handleAvatarFileSelect, saveProfile } = new Function(
+    'document', 'supabaseClient', 'currentUser', 'USERNAME_PATTERN', 'announceProfileError',
+    'closeProfileModal', 'renderAuth', src + '\nreturn { handleAvatarFileSelect, saveProfile };'
+  )(document, supabaseClient, { id: 'u1', username: 'alice' }, /^\w+$/, (m) => errors.push(m), () => {}, () => {});
+
+  const input = { files: [{ type: 'image/png', size: 10 }], value: 'me.png' };
+  let upload = handleAvatarFileSelect({ target: input });
+  await saveProfile();
+  assert.equal(saved.length, 0, 'saved the old avatar URL while the new picture was uploading');
+  assert.match(errors[0], /still uploading/);
+
+  finishUpload({ error: { message: 'offline' } });
+  await upload;
+  assert.equal(input.value, '', 'the same file must be selectable again after a failed upload');
+
+  upload = handleAvatarFileSelect({ target: input });
+  finishUpload({ error: null });
+  await upload;
+  await saveProfile();
+  assert.equal(saved.length, 1);
+  assert.match(saved[0].avatar_url, /^https:\/\/x\.test\/avatar\?width=128&cb=\d+$/);
+});

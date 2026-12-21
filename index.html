@@ -738,6 +738,8 @@
       color: var(--text-secondary);
       line-height: 1.6;
       white-space: pre-wrap;
+      /* A pasted link has no spaces: break it instead of making the whole dialog scroll sideways */
+      overflow-wrap: anywhere;
     }
 
     .comment-form {
@@ -3197,7 +3199,7 @@
           ${currentUser ? `
             <div class="comment-form">
               <textarea id="commentInput" aria-label="Write a comment" maxlength="2000" placeholder="Share your experience with ${distro.name}..."></textarea>
-              <button class="btn btn-primary" onclick="submitComment('${distroName}')" style="margin-top: 1rem;">Post Comment</button>
+              <button class="btn btn-primary" id="commentSubmit" onclick="submitComment('${distroName}')" style="margin-top: 1rem;">Post Comment</button>
             </div>
           ` : `
             <p style="color: var(--text-secondary); padding: 1rem; background: var(--bg-secondary); border-radius: 8px;">
@@ -3242,9 +3244,16 @@
 
       // Open the dialog right away with a "Loading comments…" placeholder (audit L13),
       // then fill the comments in when the query returns; distroModalRequest guards the race.
-      renderDistroModal(distro, distroName, [], 'loading', false, commentsSkipped);
-      showModalEl('distroModal');
-      setupTooltips();
+      // A refresh of the dialog that is already open (comment posted/deleted, account changed)
+      // skips the placeholder: painting it would wipe a typed draft before it is read below,
+      // and showModalEl would jump back up to the title.
+      const refreshing = document.getElementById('distroModal').classList.contains('active')
+        && document.getElementById('distroModalTitle')?.textContent === distroName;
+      if (!refreshing) {
+        renderDistroModal(distro, distroName, [], 'loading', false, commentsSkipped);
+        showModalEl('distroModal');
+        setupTooltips();
+      }
 
       let commentsResult = (await supabaseClient
         ?.from('comments')
@@ -3287,7 +3296,8 @@
       if (activeBefore && !document.contains(activeBefore)) {
         const replacement = (activeId && document.getElementById(activeId)) ||
           document.getElementById('distroModalTitle');
-        if (replacement) replacement.focus();
+        // The dialog keeps its scroll position, so don't scroll to the restored element.
+        if (replacement) replacement.focus({ preventScroll: true });
       }
       return true;
     }
@@ -3334,12 +3344,15 @@
           return;
         }
 
-        // Clear the sent text now so another click can't resend it; keep anything typed while the request was in flight.
-        if (input.value.trim() === text) input.value = '';
         const distroModal = document.getElementById('distroModal');
         if (!distroModal.classList.contains('active')) return;
         // Don't repaint a different distro the user opened while the post was in flight.
         if (distroModal.querySelector('#distroModalTitle')?.textContent !== distroName) return;
+        // Clear the sent text so another click can't resend it; keep anything typed while the
+        // request was in flight. Look the textarea up again: the comments that were still
+        // loading when Post was clicked may have repainted the dialog, replacing `input`.
+        const liveInput = document.getElementById('commentInput');
+        if (liveInput && liveInput.value.trim() === text) liveInput.value = '';
         // showDistroModal preserves the draft typed during the refresh itself.
         await showDistroModal(distroName);
       } finally {
@@ -3526,6 +3539,8 @@
       hideModalEl('profileModal');
     }
 
+    // Uploads still running. saveProfile refuses until they finish: the new URL is only known then.
+    let avatarUploads = 0;
     async function handleAvatarFileSelect(event) {
       const file = event.target.files[0];
       if (!file) return;
@@ -3543,12 +3558,21 @@
 
       status.textContent = 'Uploading...';
       const path = `${currentUser.id}/avatar`;
-      const { error } = await supabaseClient.storage.from('avatars').upload(path, file, {
-        upsert: true,
-        contentType: file.type
-      });
+      let error;
+      avatarUploads++;
+      try {
+        ({ error } = await supabaseClient.storage.from('avatars').upload(path, file, {
+          upsert: true,
+          contentType: file.type
+        }));
+      } finally {
+        avatarUploads--;
+      }
 
       if (error) {
+        // Browsers fire no change event for the file that is already selected, so clear it
+        // or picking the same picture again would not retry.
+        event.target.value = '';
         status.textContent = 'Upload failed: ' + error.message;
         return;
       }
@@ -3578,6 +3602,11 @@
       const avatarUrl = document.getElementById('profileAvatarUrl').value.trim();
 
       if (!currentUser) return;
+      // Saving now would store the old avatar URL and silently drop the picture just picked.
+      if (avatarUploads > 0) {
+        announceProfileError('Your avatar is still uploading. Wait for it to finish, then save.');
+        return;
+      }
       // Capture the initiating account: if the user signs out and back in as someone
       // else while the lookup below is pending, the save must not touch the new account.
       const accountId = currentUser.id;
