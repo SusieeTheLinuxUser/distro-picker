@@ -360,6 +360,7 @@ test('dialog tooltip and comment text stay usable', () => {
   assert.match(modal, /z-index:\s*2000/);
   assert.ok(Number(tooltip.match(/z-index:\s*(\d+)/)[1]) > Number(modal.match(/z-index:\s*(\d+)/)[1]));
   assert.match(comment, /white-space:\s*pre-wrap/);
+  assert.match(comment, /overflow-wrap:\s*anywhere/, 'a long pasted link must wrap, not widen the dialog');
   assert.match(html, /align-items:\s*safe center/);
   const focus = sliceBetween('function showModalEl', 'function hideModalEl');
   assert.equal(focus.includes('a[href]'), false);
