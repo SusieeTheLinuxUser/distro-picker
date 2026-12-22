@@ -1053,7 +1053,7 @@
           <div style="background: var(--bg-secondary); padding: 1.5rem; border-radius: 12px; border-left: 4px solid var(--accent-primary);">
             <h4 style="color: var(--accent-primary); margin-bottom: 1rem;">📋 Instructions:</h4>
             <ol style="color: var(--text-secondary); line-height: 2; padding-left: 1.5rem;">
-              <li><strong>Download Ventoy:</strong> Visit <a href="https://www.ventoy.net" target="_blank" rel="noopener noreferrer" style="color: var(--accent-primary);">ventoy.net</a> and download for Windows, Linux, or Mac</li>
+              <li><strong>Download Ventoy:</strong> Visit <a href="https://www.ventoy.net" target="_blank" rel="noopener noreferrer" style="color: var(--accent-primary);">ventoy.net</a> and download for Windows or Linux</li>
               <li><strong>Install to USB:</strong> Run Ventoy2Disk and select your USB drive (⚠️ This will erase all data!)</li>
               <li><strong>Copy ISO files:</strong> After installation, simply copy your Linux .iso files to the USB drive like normal files</li>
               <li><strong>Boot:</strong> Restart your computer and boot from USB - Ventoy will show a menu of all ISO files!</li>
@@ -1122,7 +1122,7 @@
               <li><strong>Select USB:</strong> Choose your USB drive from the list</li>
               <li><strong>Choose ISO:</strong> Ventoy will show a menu - select your Linux distro</li>
               <li><strong>Follow installer:</strong> Most installers are very user-friendly. Choose language, timezone, and create your user account</li>
-              <li><strong>Dual Boot (optional):</strong> If keeping Windows, the installer will detect it and let you install alongside</li>
+              <li><strong>Dual Boot (optional):</strong> If keeping Windows, back up your files first. Some installers can set up Linux next to Windows, others need manual partitioning (you split the drive yourself). Options like "Erase disk", "Clean Install" or "Automated Installation" wipe the whole drive, so never use them on the drive Windows is on!</li>
             </ol>
             <p style="color: var(--accent-primary); margin-top: 1rem; font-weight: 600;">
               🎉 That's it! Welcome to Linux!
@@ -1286,7 +1286,7 @@
       },
       fedora: {
         title: 'Fedora-based',
-        description: 'Distros built on Fedora/Red Hat. Cutting-edge features, uses DNF/RPM package manager, sponsored by Red Hat.'
+        description: 'Distros built on Fedora/Red Hat. Cutting-edge features, uses DNF/RPM package manager. Fedora itself is sponsored by Red Hat.'
       },
       independent: {
         title: 'Independent',
@@ -1492,7 +1492,7 @@
         website: 'https://endeavouros.com/',
         gpuSupport: ['nvidia', 'amd', 'intel'],
         laptopFriendly: true,
-        ramRecommended: '4gb',
+        ramRecommended: '8gb',
         bootloader: 'GRUB or systemd-boot (choice during install)',
         brandColor: '#7f7fff'
       },
@@ -1596,14 +1596,14 @@
         release: 'rolling',
         desktop: 'any',
         difficulty: 'intermediate',
-        description: 'Rolling release with excellent QA. YaST makes system config easy.',
-        tags: ['Rolling', 'YaST', 'Tested', 'Enterprise'],
+        description: 'Rolling release with excellent QA. Easy to roll back if an update goes wrong.',
+        tags: ['Rolling', 'Snapshots', 'Tested', 'Enterprise'],
         useCase: ['daily', 'development'],
         website: 'https://www.opensuse.org/',
         gpuSupport: ['nvidia', 'amd', 'intel'],
         laptopFriendly: true,
         ramRecommended: '8gb',
-        bootloader: 'GRUB',
+        bootloader: 'systemd-boot (UEFI) or GRUB (BIOS)',
         brandColor: '#73ba25'
       },
       {
@@ -1616,7 +1616,7 @@
         difficulty: 'beginner',
         description: 'Windows-like UI, perfect for switchers from Windows. Beautiful and polished.',
         tags: ['Windows-like', 'Beginner', 'Beautiful', 'Modern'],
-        useCase: ['daily', 'gaming'], // Zorin ships a gaming-focused edition
+        useCase: ['daily', 'gaming'], // Zorin's homepage advertises built-in GPU drivers and game optimizations
         website: 'https://zorin.com/os/',
         gpuSupport: ['nvidia', 'amd', 'intel'],
         laptopFriendly: true,
@@ -1626,14 +1626,13 @@
       },
       {
         name: 'Garuda Linux',
-        nvidiaEase: 'manual', // NVIDIA driver setup: 'auto' or 'manual' (audit L4)
         popularity: 17, // tie-break rank, 1 = most popular (audit M5)
         base: 'arch',
         immutable: false,
         release: 'rolling',
         desktop: 'kde',
         difficulty: 'some',
-        description: 'Performance-focused Arch derivative with stunning KDE rice. Gaming-ready out of the box. NVIDIA setup can be tricky.',
+        description: 'Performance-focused Arch derivative with stunning KDE rice. Gaming-ready out of the box (Gaming edition). Offers to install NVIDIA drivers for you.',
         tags: ['Gaming', 'Performance', 'KDE', 'Beautiful'],
         useCase: ['gaming', 'daily'],
         website: 'https://garudalinux.org/',
@@ -1696,7 +1695,7 @@
         gpuSupport: ['nvidia', 'amd', 'intel'],
         laptopFriendly: false,
         ramRecommended: '8gb',
-        bootloader: 'GRUB or Limine (choice during install)',
+        bootloader: 'Limine (default), GRUB, systemd-boot or rEFInd',
         brandColor: '#1793d1'
       },
       {
@@ -1708,7 +1707,7 @@
         release: 'semi',
         desktop: 'any',
         difficulty: 'beginner',
-        description: 'Fedora-based gaming distro by GloriousEggroll. Pre-configured for gaming with ProtonGE, codecs, and tweaks. Excellent NVIDIA support out of the box.',
+        description: 'Fedora-based gaming distro by GloriousEggroll. Pre-configured for gaming with ProtonGE, codecs, and tweaks. Easy NVIDIA setup for GTX 16 and RTX cards.',
         tags: ['Gaming', 'Fedora', 'ProtonGE', 'NVIDIA-Ready'],
         useCase: ['gaming', 'daily', 'creative'],
         website: 'https://nobaraproject.org/',
@@ -1727,13 +1726,14 @@
         release: 'semi',
         desktop: 'any',
         difficulty: 'intermediate',
-        description: 'Immutable Fedora Atomic gaming distro. Steam Deck experience on desktop. Incredible out-of-box gaming setup with perfect NVIDIA support.',
-        tags: ['Immutable', 'Gaming', 'Fedora', 'NVIDIA-Perfect'],
+        description: 'Immutable Fedora Atomic gaming distro. Steam Deck experience on desktop. Incredible out-of-box gaming setup with NVIDIA drivers built in.',
+        tags: ['Immutable', 'Gaming', 'Fedora', 'NVIDIA-Ready'],
         useCase: ['gaming'],
         website: 'https://bazzite.gg/',
         gpuSupport: ['nvidia', 'amd', 'intel'],
         laptopFriendly: true,
         ramRecommended: '8gb',
+        needsOver4gb: true, // the installer needs at least 8GB
         bootloader: 'GRUB',
         brandColor: '#9333ea'
       },
@@ -1742,10 +1742,10 @@
         popularity: 21, // tie-break rank, 1 = most popular (audit M5)
         base: 'debian',
         immutable: true,
-        release: 'stable',
+        release: 'semi',
         desktop: 'gnome',
         difficulty: 'some',
-        description: 'Immutable Debian-based OS with on-demand mutability. Install packages from any distro with Apx.',
+        description: 'Immutable Debian-based OS with updates you can roll back. Install packages from any distro with Apx.',
         tags: ['Immutable', 'GNOME', 'Innovative', 'Multi-repo'],
         useCase: ['daily', 'development'],
         website: 'https://vanillaos.org/',
@@ -1760,7 +1760,7 @@
         popularity: 16, // tie-break rank, 1 = most popular (audit M5)
         base: 'debian',
         immutable: false,
-        release: 'stable',
+        release: 'semi',
         desktop: 'kde',
         difficulty: 'beginner',
         description: 'Ubuntu-based with KDE Plasma. Made by Tuxedo Computers, excellent hardware support especially for laptops.',
@@ -1768,6 +1768,7 @@
         useCase: ['daily'],
         website: 'https://www.tuxedocomputers.com/en/TUXEDO-OS_1.tuxedo',
         gpuSupport: ['nvidia', 'amd', 'intel'],
+        nvidiaEase: 'auto', // NVIDIA driver setup: 'auto' or 'manual' (audit L4)
         laptopFriendly: true,
         ramRecommended: '8gb',
         bootloader: 'GRUB',
@@ -1878,7 +1879,7 @@
         gpuSupport: ['nvidia', 'amd', 'intel'],
         laptopFriendly: true,
         ramRecommended: '4gb',
-        bootloader: 'GRUB or rEFInd',
+        bootloader: 'GRUB',
         brandColor: '#478061'
       },
       {
@@ -2422,9 +2423,9 @@
             <h4 style="color: #ff5c9d; margin-bottom: 0.5rem;">⚠️ NVIDIA GPU Notice</h4>
             <p style="color: var(--text-secondary);">
               This distro requires manual NVIDIA driver setup, which can be challenging. Consider alternatives like 
-              <strong style="color: var(--accent-primary);">Bazzite</strong>, 
+              <strong style="color: var(--accent-primary);">Bazzite</strong> (needs 8GB of RAM), 
               <strong style="color: var(--accent-primary);">Nobara</strong>, or 
-              <strong style="color: var(--accent-primary);">Pop!_OS</strong> for hassle-free NVIDIA support.
+              <strong style="color: var(--accent-primary);">Pop!_OS</strong> for easier NVIDIA setup. GTX 900 or 10 series? Of these three, only Bazzite sets up the driver for you.
             </p>
           </div>
         `;
@@ -2562,12 +2563,12 @@
         reasons.push(`<strong>Built for experts:</strong> ${distro.name} offers maximum control and customization for advanced users who know what they're doing.`);
       }
       if (experience === 'beginner' && distro.difficulty === 'advanced') {
-        reasons.push(`<strong>Heads-up:</strong> ${distro.name} is an advanced distro and can be frustrating as a first Linux experience - consider the alternatives below for a gentler start.`);
+        reasons.push(`<strong>Heads-up:</strong> ${distro.name} is an advanced distro and can be frustrating as a first Linux experience. For a gentler start, try the quiz again with "No" for immutable.`);
       }
 
       // Hardware compatibility
       if (deviceType === 'laptop' && distro.laptopFriendly) {
-        reasons.push(`<strong>Laptop-optimized:</strong> Excellent power management, touchpad support, and battery life optimization for portable devices.`);
+        reasons.push(`<strong>Good on laptops:</strong> ${distro.name} is a good pick for laptops. Battery life can vary, so check the power settings after installing.`);
       } else if (deviceType === 'laptop' && !distro.laptopFriendly) {
         reasons.push(`<strong>Note:</strong> While ${distro.name} will work on laptops, it's primarily optimized for desktop systems. You may need to tweak power settings.`);
       }
@@ -2575,7 +2576,7 @@
       // GPU support
       if (gpu === 'nvidia' && distro.gpuSupport.includes('nvidia')) {
         if (distro.nvidiaEase === 'auto') {
-          reasons.push(`<strong>Excellent NVIDIA support:</strong> ${distro.name} installs the NVIDIA driver automatically - no manual setup needed!`);
+          reasons.push(`<strong>Excellent NVIDIA support:</strong> ${distro.name} sets up the NVIDIA driver for you - just pick the NVIDIA option if there is one. GTX 10 series or older? Check first that your card is supported.`);
         } else if (distro.nvidiaEase === 'manual') {
           reasons.push(`<strong>NVIDIA with manual setup:</strong> ${distro.name} supports NVIDIA GPUs, but the driver needs manual installation and configuration.`);
         } else {
@@ -2584,7 +2585,7 @@
       } else if (gpu === 'amd' && distro.gpuSupport.includes('amd')) {
         reasons.push(`<strong>AMD graphics ready:</strong> Open-source AMD drivers work great with ${distro.name} right out of the box.`);
       } else if (gpu === 'intel' && distro.gpuSupport.includes('intel')) {
-        reasons.push(`<strong>Intel graphics optimized:</strong> Integrated Intel graphics work perfectly with full acceleration support.`);
+        reasons.push(`<strong>Intel graphics ready:</strong> Open-source Intel drivers work with ${distro.name}, no separate download from Intel needed.`);
       }
 
       // RAM considerations
@@ -2611,16 +2612,16 @@
           'fedora': 'Fedora',
           'independent': 'an independent'
         };
-        reasons.push(`<strong>${baseNames[base]}-based as requested:</strong> You'll get the ${base === 'arch' ? 'AUR and rolling updates' : base === 'debian' ? 'stability and huge software repositories' : base === 'fedora' ? 'cutting-edge features and RedHat backing' : 'unique approach'} you wanted.`);
+        reasons.push(`<strong>${baseNames[base]}-based as requested:</strong> You'll get the ${base === 'arch' ? 'AUR and rolling updates' : base === 'debian' ? 'solid base and huge software repositories' : base === 'fedora' ? 'cutting-edge features and fresh software' : 'unique approach'} you wanted.`);
       }
 
       // Use case matching
       const useCaseReasons = {
-        'daily': `<strong>Perfect daily driver:</strong> ${distro.name} is reliable, stable, and has everything you need for everyday computing.`,
-        'gaming': `<strong>Gaming-ready:</strong> ${distro.name} comes pre-configured for gaming with excellent Steam/Proton support and performance optimizations.`,
+        'daily': `<strong>Good daily driver:</strong> ${distro.name} is a good fit for everyday computing like browsing, email and office work.`,
+        'gaming': `<strong>Gaming-ready:</strong> ${distro.name} is a good pick for Steam and Proton games. If Steam isn't installed yet, it's quick to add.`,
         'development': `<strong>Developer-friendly:</strong> ${distro.name} has great tools, package managers, and community support for software development.`,
         'creative': `<strong>Creative workstation:</strong> ${distro.name} supports professional creative applications and media production workflows.`,
-        'server': `<strong>Server-grade:</strong> ${distro.name} is stable, secure, and perfect for server deployments.`
+        'server': `<strong>Works as a server:</strong> ${distro.name} runs fine without a desktop, so it can be a good base for a server.`
       };
       if (distro.useCase.includes(useCase)) {
         reasons.push(useCaseReasons[useCase]);
@@ -2630,7 +2631,7 @@
       if (release === 'rolling' && distro.release === 'rolling') {
         reasons.push(`<strong>Always up-to-date:</strong> Rolling release means you'll always have the latest software without major version upgrades.`);
       } else if (release === 'stable' && distro.release === 'stable') {
-        reasons.push(`<strong>Rock-solid stability:</strong> LTS release cycle means thoroughly tested updates and long-term support.`);
+        reasons.push(`<strong>Stability first:</strong> Updates are tested before you get them. Some distros support each version for years, others only for months, so check that before you install.`);
       }
 
       // If no reasons (shouldn't happen, but safety check)
@@ -2651,6 +2652,11 @@
       return answers[9] !== 'server' || distro.useCase.includes('server');
     }
 
+    // Leaves out distros whose installer needs more RAM than the user has
+    function fitsRam(distro) {
+      return answers[4] !== '4gb' || !distro.needsOver4gb;
+    }
+
     function calculateRecommendation() {
       const experience = answers[1];
       const deviceType = answers[2];
@@ -2667,7 +2673,7 @@
       // before the popularity rank (audit M5).
       let details = {};
 
-      distros.filter(matchesImmutablePreference).filter(matchesServerPreference).forEach(distro => {
+      distros.filter(matchesImmutablePreference).filter(matchesServerPreference).filter(fitsRam).forEach(distro => {
         let score = 0;
         let detail = 0;
         const add = (points) => { score += points; if (points > 0) detail++; };
@@ -2679,10 +2685,11 @@
         if (experience === 'advanced' && distro.difficulty === 'advanced') add(25);
         if (experience === 'beginner' && distro.difficulty === 'advanced') score -= 200; // advanced distros are a bad beginner pick (audit L2)
         if (experience === 'beginner' && distro.difficulty === 'intermediate') score -= 15; // mild mismatch, keeps beginners off intermediate-only pools
+        if (experience === 'some' && distro.difficulty === 'advanced') score -= 15; // same nudge one step up, or Arch, Void and NixOS win close calls
 
         // Hardware type - strongly favor laptop-friendly distros for laptop users
         if (deviceType === 'laptop' && distro.laptopFriendly) add(35);
-        if (deviceType === 'laptop' && !distro.laptopFriendly) score -= 100; // a non-laptop distro on a laptop is a near-hard constraint
+        if (deviceType === 'laptop' && !distro.laptopFriendly) score -= 130; // a non-laptop distro on a laptop is a near-hard constraint
         if (deviceType === 'desktop' && !distro.laptopFriendly) add(10);
         if (deviceType === 'both' && distro.laptopFriendly) add(15);
 
@@ -2760,7 +2767,8 @@
       const eligibleDistros = distros
         .filter(d => d.name !== recommended.name)
         .filter(matchesImmutablePreference)
-        .filter(matchesServerPreference);
+        .filter(matchesServerPreference)
+        .filter(fitsRam);
       const alternatives = eligibleDistros
         .filter(d => d.base === recommended.base || d.difficulty === recommended.difficulty)
         .slice(0, 3);
