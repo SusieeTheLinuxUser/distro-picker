@@ -53,12 +53,13 @@ test('data: every distro has a unique popularity rank and a known nvidiaEase', (
     }
   }
   assert.equal(new Set(ranks).size, ranks.length, 'duplicate popularity ranks: ' + ranks.join(','));
-  // audit L4 data: the manual-setup distros named in their own descriptions
+  // audit L4 data, checked against each project's docs in the 2026-12-22 fact check
   assert.equal(distros.find(d => d.name === 'Arch Linux').nvidiaEase, 'manual');
-  assert.equal(distros.find(d => d.name === 'Garuda Linux').nvidiaEase, 'manual');
-  for (const n of ['Bazzite', 'Nobara', 'Pop!_OS', 'CachyOS']) {
+  assert.equal(distros.find(d => d.name === 'Garuda Linux').nvidiaEase, undefined, 'Garuda offers the driver itself');
+  for (const n of ['Bazzite', 'Nobara', 'Pop!_OS', 'CachyOS', 'Tuxedo OS']) {
     assert.equal(distros.find(d => d.name === n).nvidiaEase, 'auto', `${n} should be auto`);
   }
+  assert.equal(distros.find(d => d.name === 'Bazzite').needsOver4gb, true, 'Bazzite needs 8GB to install');
 });
 
 test('audit M5: the mainstream beginner answer set picks Ubuntu, not the last array entry', () => {
@@ -137,7 +138,7 @@ test('quality pass 2026-12: a beginner on an NVIDIA laptop never gets a hard or 
   assert.ok(pick.laptopFriendly, `${pick.name} is not laptop-friendly`);
 });
 
-test('quality pass 2026-12: beginner + Arch base + NVIDIA + gaming must not pick manual-NVIDIA Garuda/Arch', () => {
+test('quality pass 2026-12: beginner + Arch base + NVIDIA + gaming must not pick manual-NVIDIA Arch', () => {
   setAnswers({ 1: 'beginner', 2: 'laptop', 3: 'nvidia', 4: '4gb', 5: 'no', 6: 'arch', 7: 'kde', 8: 'rolling', 9: 'gaming' });
   const pick = calculateRecommendation();
   assert.notEqual(pick.nvidiaEase, 'manual', `beginner got manual-NVIDIA pick ${pick.name}`);
@@ -167,7 +168,8 @@ test('quality pass 2026-12: beginner wanting an immutable distro gets the least-
 test('quality pass 2026-12 sweep: no clearly bad pick in any of the 216,000 answer sets (non-server)', () => {
   // Invariants for non-server use: beginners never get advanced distros, NVIDIA users
   // never get unsupported GPUs or manual-setup distros at low experience, 4GB users
-  // never get 16GB distros, laptop users never get non-laptop-friendly distros.
+  // never get 16GB distros or see one whose installer needs more than 4GB, laptop users
+  // never get non-laptop-friendly distros.
   (function rec(qi) {
     if (qi === quizQuestions.length) {
       if (answers[9] === 'server') return;
@@ -196,6 +198,8 @@ test('quality pass 2026-12 sweep: no clearly bad pick in any of the 216,000 answ
       if (answers[4] === '4gb') {
         assert.notEqual(pick.ramRecommended, '16gb',
           `4GB user got 16GB-recommended ${pick.name} for ${JSON.stringify(answers)}`);
+        assert.ok(![pick, ...logic.calculateAlternatives(pick)].some(d => d.needsOver4gb),
+          `4GB user is offered a distro that needs more RAM for ${JSON.stringify(answers)}`);
       }
       if (answers[2] === 'laptop') {
         assert.ok(pick.laptopFriendly,

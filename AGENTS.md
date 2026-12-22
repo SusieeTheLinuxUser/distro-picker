@@ -87,10 +87,15 @@ Change `answers` (values come from `quizQuestions` options). This relies on the 
 ## Gotchas from past PRs
 
 - **#12 scoring bugs:** compare the **user's** answer to the distro field (it once checked `distro.release === 'semi'` alone, so every semi-rolling distro got +15). Treat `'any'` on either side as a match. Check `gpuSupport` is right: wrong NVIDIA flags give −40. The progress bar counts from question 1, not 0.
-- **2026-12 quality pass scoring:** hard-ish penalties so bad picks can't win: beginner + advanced difficulty −200, beginner + intermediate −15, laptop + non-laptop-friendly distro −100, 4GB RAM + 16GB-recommended distro −150, manual NVIDIA setup (`nvidiaEase: 'manual'`) for beginner/some experience −35. Guarded by a 216k-combo sweep test in `tests/quiz-coverage.test.js`.
+- **2026-12 quality pass scoring:** hard-ish penalties so bad picks can't win: beginner + advanced difficulty −200, beginner + intermediate −15, laptop + non-laptop-friendly distro −130, 4GB RAM + 16GB-recommended distro −150, manual NVIDIA setup (`nvidiaEase: 'manual'`) for beginner/some experience −40. Guarded by a 216k-combo sweep test in `tests/quiz-coverage.test.js`.
 - Immutable preference answers are hard constraints: `yes` only recommends immutable distros, `no` only traditional distros, and `unsure` keeps the full pool. Server/headless only recommends distros marked for server use.
 - Quiz question changes move keyboard focus to the new heading; section navigation returns to the top of the page. Background audio starts only after the user unmutes it.
 - When adding a distro, fill every field the scoring reads, or it silently scores low.
+- **Fact check 2026-12-22 (#47):** every distro field except `popularity` and `brandColor`, every Wiki term, result sentence and install step was checked, mostly against official pages; the table with sources is in the PR comments. What to keep in mind:
+    - A sentence in `generateExplanation()` is printed for many distros, so it must be true for all of them.
+    - `nvidiaEase`: `'auto'` = the driver is set up for you, `'manual'` = you do it yourself, unset = "some setup may be required". Ubuntu, Zorin OS, elementary OS, Vanilla OS, Manjaro, EndeavourOS, Garuda and Regata OS come close to `'auto'` but stay unset on purpose: that sentence is still true for them, and the +30 points move thousands of picks (Regata OS would push Linux Mint and Pop!_OS aside for NVIDIA beginners with 4GB).
+    - `needsOver4gb: true` = the installer doesn't work with 4GB (Bazzite needs 8GB). `fitsRam()` keeps such a distro out of the pick and the alternatives for a 4GB PC.
+    - Will change soon: TUXEDO OS moves from Ubuntu to Debian (early 2027) and openSUSE Tumbleweed gets a new installer (Agama, around the end of 2026).
 - A `desktop` value outside the quiz options (Pop!_OS is `'cosmic'` since 24.04) only matches the "No preference" answer. That's on purpose — except distros with `desktopMatches` (elementary OS `'pantheon'` also matches a GNOME answer).
 - openSUSE-based distros (Tumbleweed, Regata OS) use `base: 'independent'`; the quiz has no openSUSE option.
 - Distro links rot: Fedora's atomic desktops moved to `fedoraproject.org/atomic-desktops/…`, and `regataos.com` was taken over by a spam site (real one is `regataos.com.br`). Re-check links with `curl -L` now and then.
