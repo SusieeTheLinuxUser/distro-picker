@@ -2685,6 +2685,7 @@
         if (experience === 'advanced' && distro.difficulty === 'advanced') add(25);
         if (experience === 'beginner' && distro.difficulty === 'advanced') score -= 200; // advanced distros are a bad beginner pick (audit L2)
         if (experience === 'beginner' && distro.difficulty === 'intermediate') score -= 15; // mild mismatch, keeps beginners off intermediate-only pools
+        if (experience === 'some' && distro.difficulty === 'advanced') score -= 15; // same nudge one step up, or Arch, Void and NixOS win close calls
 
         // Hardware type - strongly favor laptop-friendly distros for laptop users
         if (deviceType === 'laptop' && distro.laptopFriendly) add(35);
@@ -2702,7 +2703,7 @@
             score -= 40; // Heavy penalty for lack of NVIDIA support
           }
           // Manual NVIDIA driver setup is a bad pick for less experienced users
-          if (distro.nvidiaEase === 'manual' && (experience === 'beginner' || experience === 'some')) score -= 40;
+          if (distro.nvidiaEase === 'manual' && (experience === 'beginner' || experience === 'some')) score -= 35;
         }
         if (gpu === 'amd' && distro.gpuSupport.includes('amd')) add(20);
         if (gpu === 'intel' && distro.gpuSupport.includes('intel')) add(15);
