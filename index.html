@@ -1363,7 +1363,7 @@
         question: 'Which <span class="wiki-term" data-term="packageManager">base distribution</span> appeals to you?',
         options: [
           { value: 'debian', label: 'Debian-based', desc: 'Stable, huge community (Ubuntu, Mint)' },
-          { value: 'arch', label: 'Arch-based', desc: 'Rolling release, cutting-edge (Manjaro, EndeavourOS)' },
+          { value: 'arch', label: 'Arch-based', desc: 'Rolling release, cutting-edge (Manjaro, EndeavourOS, Omarchy)' },
           { value: 'fedora', label: 'Fedora-based', desc: 'Modern features, Red Hat backed' },
           { value: 'independent', label: 'Independent', desc: 'Unique distros (NixOS, Void, etc.)' },
           { value: 'any', label: 'No preference', desc: 'Show me what works best' }
@@ -1899,6 +1899,29 @@
         ramRecommended: '16gb',
         bootloader: 'GRUB',
         brandColor: '#3874d8'
+      },
+      // Added 2026-12-25 (facts from omarchy.org, its manual and github.com/omacom/omarchy at v4.6.3).
+      // Kept last: the alternatives take the first matching distros in array order, so anywhere
+      // before Solus it would push another distro out of "You might also like".
+      {
+        name: 'Omarchy',
+        nvidiaEase: 'auto', // NVIDIA driver setup: 'auto' or 'manual' (audit L4); the installer picks the driver itself
+        popularity: 28, // tie-break rank, 1 = most popular (audit M5); last on purpose, so no older tie changes winner
+        base: 'arch',
+        immutable: false,
+        release: 'rolling',
+        desktop: 'minimal', // Hyprland is a tiling window manager: the quiz's "Minimal/WM" answer
+        desktopStrict: true, // ships Hyprland only, so it is not offered for GNOME/KDE/XFCE answers
+        difficulty: 'advanced', // keyboard-driven and terminal-heavy: kept away from beginners
+        description: 'Opinionated Arch with the Hyprland tiling desktop by DHH. Keyboard-driven and terminal-heavy, with developer tools preinstalled and Steam one menu click away. NVIDIA drivers are installed automatically on supported cards.',
+        tags: ['Arch', 'Hyprland', 'Tiling', 'Opinionated'],
+        useCase: ['daily', 'gaming', 'development'],
+        website: 'https://omarchy.org/',
+        gpuSupport: ['nvidia', 'amd', 'intel'],
+        laptopFriendly: true,
+        ramRecommended: '8gb',
+        bootloader: 'systemd-boot (UEFI) or Limine (BIOS)',
+        brandColor: '#9ece6a'
       }
     ];
 
@@ -2652,6 +2675,14 @@
       return answers[9] !== 'server' || distro.useCase.includes('server');
     }
 
+    // Distros flagged desktopStrict ship one desktop and no edition with another, so they
+    // are only offered for that desktop or without a preference (Omarchy ships Hyprland only).
+    function matchesDesktopPreference(distro) {
+      const wanted = answers[7];
+      if (!distro.desktopStrict || !wanted || wanted === 'any') return true;
+      return wanted === distro.desktop || (distro.desktopMatches || []).includes(wanted);
+    }
+
     // Leaves out distros whose installer needs more RAM than the user has
     function fitsRam(distro) {
       return answers[4] !== '4gb' || !distro.needsOver4gb;
@@ -2673,7 +2704,7 @@
       // before the popularity rank (audit M5).
       let details = {};
 
-      distros.filter(matchesImmutablePreference).filter(matchesServerPreference).filter(fitsRam).forEach(distro => {
+      distros.filter(matchesImmutablePreference).filter(matchesServerPreference).filter(fitsRam).filter(matchesDesktopPreference).forEach(distro => {
         let score = 0;
         let detail = 0;
         const add = (points) => { score += points; if (points > 0) detail++; };
@@ -2768,7 +2799,8 @@
         .filter(d => d.name !== recommended.name)
         .filter(matchesImmutablePreference)
         .filter(matchesServerPreference)
-        .filter(fitsRam);
+        .filter(fitsRam)
+        .filter(matchesDesktopPreference);
       const alternatives = eligibleDistros
         .filter(d => d.base === recommended.base || d.difficulty === recommended.difficulty)
         .slice(0, 3);
