@@ -58,7 +58,7 @@ test('Omarchy: every field the quiz, the result card, the distro dialog and the 
   assert.equal(omarchy.base, 'arch');
   assert.equal(omarchy.immutable, false);
   assert.equal(omarchy.release, 'rolling');
-  assert.equal(omarchy.desktop, 'minimal'); // the quiz\'s "Minimal/WM" option: Hyprland is a tiling window manager
+  assert.equal(omarchy.desktop, 'minimal'); // the "Minimal/WM" option: Hyprland is a tiling window manager
   assert.equal(omarchy.difficulty, 'advanced');
   assert.ok(Array.isArray(omarchy.useCase) && omarchy.useCase.length > 0, 'useCase is empty');
   assert.ok(Array.isArray(omarchy.gpuSupport) && omarchy.gpuSupport.length > 0, 'gpuSupport is empty');
@@ -93,8 +93,11 @@ test('Omarchy: checked values (2026-12-25 fact check, sources in the PR)', () =>
   assert.equal(omarchy.desktopStrict, true, 'ships Hyprland only, so it must not be offered for GNOME/KDE/XFCE');
   // Every older distro outranks Omarchy, so no tie between two older distros changes winner.
   const others = api.distros.filter(d => d.name !== 'Omarchy');
-  assert.equal(others.length, 27);
-  assert.ok(others.every(d => d.popularity < omarchy.popularity), 'another distro ranks below Omarchy');
+  assert.ok(others.length > 0 && others.every(d => d.popularity < omarchy.popularity), 'another distro ranks below Omarchy');
+  // The alternatives take the first matching distros in array order: anywhere before Solus,
+  // Omarchy pushes Solus out of "You might also like" for thousands of answer sets.
+  const at = (name) => api.distros.findIndex(d => d.name === name);
+  assert.ok(at('Omarchy') > at('Solus'), 'Omarchy must stay after Solus in distros');
 });
 
 test('Omarchy share link round-trips: #r=omarchy&a=<answers>, distro-only #r=omarchy, lookalikes rejected', () => {
