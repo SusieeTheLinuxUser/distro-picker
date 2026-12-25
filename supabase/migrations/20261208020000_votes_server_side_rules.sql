@@ -7,7 +7,7 @@
 --        - an UPDATE is rejected while the previous vote is younger than 6 months
 --          (error message starts with 'VOTE_TOO_SOON', which the client maps to the
 --          "you can vote again on ..." message).
---   2. CHECK constraint restricting votes.distro to the 27 known distro names, so
+--   2. CHECK constraint restricting votes.distro to the 28 known distro names, so
 --      arbitrary strings are no longer stored (and silently never counted). Added
 --      NOT VALID + validated separately, so the install does not lock the table.
 --
@@ -19,7 +19,7 @@
 --     'Fedora Workstation','Arch Linux','Debian','NixOS','openSUSE Tumbleweed','Zorin OS',
 --     'Garuda Linux','Fedora Kinoite','elementary OS','CachyOS','Nobara','Bazzite',
 --     'Vanilla OS','Tuxedo OS','Solus','KDE neon','Chimera Linux','MX Linux',
---     'Regata OS','Void Linux','Qubes OS'
+--     'Regata OS','Void Linux','Qubes OS','Omarchy'
 --   );
 --   Delete or fix those rows first, otherwise the VALIDATE statement fails.
 --
@@ -90,7 +90,7 @@ begin
         'Fedora Workstation','Arch Linux','Debian','NixOS','openSUSE Tumbleweed','Zorin OS',
         'Garuda Linux','Fedora Kinoite','elementary OS','CachyOS','Nobara','Bazzite',
         'Vanilla OS','Tuxedo OS','Solus','KDE neon','Chimera Linux','MX Linux',
-        'Regata OS','Void Linux','Qubes OS'
+        'Regata OS','Void Linux','Qubes OS','Omarchy'
       )) not valid;
   end if;
 end $$;

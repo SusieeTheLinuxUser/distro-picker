@@ -56,7 +56,7 @@ test('data: every distro has a unique popularity rank and a known nvidiaEase', (
   // audit L4 data, checked against each project's docs in the 2026-12-22 fact check
   assert.equal(distros.find(d => d.name === 'Arch Linux').nvidiaEase, 'manual');
   assert.equal(distros.find(d => d.name === 'Garuda Linux').nvidiaEase, undefined, 'Garuda offers the driver itself');
-  for (const n of ['Bazzite', 'Nobara', 'Pop!_OS', 'CachyOS', 'Tuxedo OS']) {
+  for (const n of ['Bazzite', 'Nobara', 'Pop!_OS', 'CachyOS', 'Tuxedo OS', 'Omarchy']) {
     assert.equal(distros.find(d => d.name === n).nvidiaEase, 'auto', `${n} should be auto`);
   }
   assert.equal(distros.find(d => d.name === 'Bazzite').needsOver4gb, true, 'Bazzite needs 8GB to install');
