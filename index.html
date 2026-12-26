@@ -2653,7 +2653,18 @@
         reasons.push(`<strong>${baseNames[base]}-based as requested:</strong> You'll get the ${base === 'arch' ? 'AUR and rolling updates' : base === 'debian' ? 'solid base and huge software repositories' : base === 'fedora' ? 'cutting-edge features and fresh software' : 'unique approach'} you wanted.`);
       } else if (base && base !== 'any' && base !== distro.base) {
         const baseNames = { debian: 'Debian', arch: 'Arch', fedora: 'Fedora', independent: 'independent' };
-        reasons.push(`<strong>Base note:</strong> No ${baseNames[base] || base}-based distro matched your other answers, so ${distro.name} is the closest fit.`);
+        const baseLabel = baseNames[base] || base;
+        const baseStillEligible = typeof matchesImmutablePreference === 'function' && distros.some(d =>
+          d.base === base
+          && matchesImmutablePreference(d)
+          && matchesServerPreference(d)
+          && fitsRam(d)
+          && matchesGraphicsNeeds(d)
+          && matchesDesktopPreference(d)
+        );
+        reasons.push(baseStillEligible
+          ? `<strong>Base note:</strong> A ${baseLabel}-based distro still fit your other answers, but ${distro.name} scored better overall.`
+          : `<strong>Base note:</strong> No ${baseLabel}-based distro matched your other answers, so ${distro.name} is the closest fit.`);
       }
 
       // Use case matching
@@ -3529,9 +3540,11 @@
           refreshOpenDistroModal();
           loadVotes().then(ok => { if (ok !== null && isCurrent()) renderLeaderboard(); });
         } else if (event === 'SIGNED_IN' && session) {
+          const previousId = currentUser ? currentUser.id : null;
           loadProfile(session.user.id, isCurrent).then(() => {
             if (!isCurrent()) return;
-            closeProfileModal();
+            // SIGNED_IN also fires on tab refocus; only close Edit Profile when the account changed.
+            if (previousId && previousId !== session.user.id) closeProfileModal();
             renderAuth();
             refreshOpenDistroModal();
             loadVotes().then(ok => { if (ok !== null && isCurrent()) renderLeaderboard(); });
@@ -3661,7 +3674,8 @@
       }
 
       status.textContent = 'Uploading...';
-      const path = `${currentUser.id}/avatar`;
+      const accountId = currentUser.id;
+      const path = `${accountId}/avatar`;
       let error;
       avatarUploads++;
       try {
@@ -3672,6 +3686,9 @@
       } finally {
         avatarUploads--;
       }
+
+      // A sign-out or account switch while the upload was in flight must not fill the next user's form.
+      if (!currentUser || currentUser.id !== accountId) return;
 
       if (error) {
         // Browsers fire no change event for the file that is already selected, so clear it

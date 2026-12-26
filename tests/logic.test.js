@@ -229,7 +229,7 @@ test('canVote: false without a user or before votes loaded, 6-month gate otherwi
 const explanationSrc = sliceBetween('function generateExplanation', 'function matchesImmutablePreference');
 
 test('generateExplanation: non-empty reason list for full answers and partial share-link answers', () => {
-  const makeGen = (answers) => new Function('answers', explanationSrc + '\nreturn generateExplanation;')(answers);
+  const makeGen = (answers) => new Function('answers', dataSrc + '\n' + explanationSrc + '\n' + scoringSrc + '\nreturn generateExplanation;')(answers);
   for (const set of FULL_ANSWER_SETS) {
     const { calculateRecommendation } = loadLogic({ ...set });
     const pick = calculateRecommendation();
@@ -244,6 +244,16 @@ test('generateExplanation: non-empty reason list for full answers and partial sh
   const shared = makeGen({})(distros[0]);
   assert.ok(shared.includes('Shared result'));
   assert.ok(!shared.includes('scored highest'));
+});
+
+test('generateExplanation: a lost base preference is not described as impossible when that base is still eligible', () => {
+  const answers = { 1: 'beginner', 2: 'laptop', 3: 'nvidia', 4: '4gb', 5: 'no', 6: 'fedora', 7: 'kde', 8: 'rolling', 9: 'creative' };
+  const { calculateRecommendation } = loadLogic(answers);
+  const pick = calculateRecommendation();
+  const out = new Function('answers', dataSrc + '\n' + explanationSrc + '\n' + scoringSrc + '\nreturn generateExplanation;')(answers)(pick);
+  assert.equal(pick.base === 'fedora', false, `expected a non-Fedora pick, got ${pick.name}`);
+  assert.match(out, /scored better overall/);
+  assert.doesNotMatch(out, /No Fedora-based distro matched/);
 });
 
 test('the whole inline script parses (the marker slices alone would miss a syntax error elsewhere)', () => {
