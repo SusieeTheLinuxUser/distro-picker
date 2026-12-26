@@ -269,6 +269,25 @@ test('applyShareHash: accepted hash activates the Quiz section and its nav butto
   assert.equal(navBtns.find(b => b.dataset.section === 'explore').classList.contains('active'), false, 'explore nav button still active');
 });
 
+test('showResults only offers comparison when at least two distros match', () => {
+  const render = new Function('answers', 'document',
+    'let sharedResultName = null, lastResultName;\n' + dataSrc +
+    sliceBetween('function needsNvidiaWarning', 'function restartQuiz') +
+    sliceBetween('function capitalizeFirst', '// Form errors') +
+    '\nshowResults();'
+  );
+  const server = { ...BASELINE, 3: 'nvidia', 9: 'server' };
+  for (const [immutable, expected] of [['no', 0], ['yes', 0], ['unsure', 2]]) {
+    // Traditional servers have only Debian here. Immutable servers have only NixOS.
+    const els = { quizContent: {}, progressFill: { style: {} }, progressBar: { setAttribute() {} }, quizAnnouncer: {} };
+    render({ ...server, 5: immutable }, { getElementById: id => els[id] });
+    const result = els.quizContent.innerHTML;
+    assert.equal((result.match(/class="compare-checkbox"/g) || []).length, expected, immutable);
+    assert.equal(result.includes('class="compare-bar"'), expected > 0, immutable);
+    assert.ok(result.includes('id="shareBtn"'));
+  }
+});
+
 test('onCompareToggle/updateCompareButton: the 2-3 selection gate', () => {
   const checkboxes = [
     { checked: true, value: 'Ubuntu' },

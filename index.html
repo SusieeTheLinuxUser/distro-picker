@@ -2504,10 +2504,12 @@
               ${recommended.tags.map(tag => `<span class="tag" style="background: ${brandColor}25; color: var(--text-primary);">${tag}</span>`).join('')}
             </div>
 
+            ${alternatives.length ? `
             <label class="compare-toggle">
               <input type="checkbox" class="compare-checkbox" value="${escapeHtml(recommended.name)}" onchange="onCompareToggle(this)">
               Compare this distro
             </label>
+            ` : ''}
 
             ${nvidiaWarning}
 
@@ -2527,12 +2529,12 @@
           </div>
         </div>
 
+        ${alternatives.length ? `
         <div class="compare-bar">
           <span id="compareHint">Tick 2–3 distros to compare them side by side.</span>
           <button class="btn btn-secondary" id="compareBtn" onclick="showCompareModal()" disabled>Compare Selected</button>
         </div>
 
-        ${alternatives.length ? `
         <div class="alternatives">
           <h3>You might also like these:</h3>
           <div class="alt-grid">
