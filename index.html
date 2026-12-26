@@ -673,7 +673,7 @@
       cursor: pointer;
     }
 
-    .distro-card:hover {
+    .distro-card[role="button"]:hover {
       border-color: var(--accent-primary);
       box-shadow: var(--shadow);
       transform: translateY(-4px);
@@ -2087,8 +2087,8 @@
       if (!supabaseClient) {
         votes = {};
         lastVote = null;
-        votesLoaded = true;
-        return true;
+        votesLoaded = false;
+        return false;
       }
       try {
         // Counts come from the public aggregate view when it exists (audit L14: page
@@ -2246,7 +2246,7 @@
       // User voting status
       if (!votesLoaded) {
         html += `
-          <div style="background: var(--bg-card); border: 2px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; max-width: 600px; margin-left: auto; margin-right: auto;">
+          <div tabindex="-1" style="background: var(--bg-card); border: 2px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; max-width: 600px; margin-left: auto; margin-right: auto;">
             <p style="color: var(--text-secondary); text-align: center;">Couldn't load votes right now.</p>
           </div>
         `;
@@ -2265,7 +2265,7 @@
           `;
         } else {
           html += `
-            <div style="background: var(--bg-card); border: 2px solid var(--accent-primary); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; max-width: 600px; margin-left: auto; margin-right: auto;">
+            <div tabindex="-1" style="background: var(--bg-card); border: 2px solid var(--accent-primary); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; max-width: 600px; margin-left: auto; margin-right: auto;">
               <p style="color: var(--accent-primary); text-align: center; font-weight: 600;">
                 🗳️ You can vote now! Choose your favorite distro below.
               </p>
@@ -2281,6 +2281,18 @@
             </p>
           </div>
         `;
+      }
+
+      const activeBefore = document.activeElement;
+      const focusWasInLeaderboard = !!(activeBefore && document.getElementById('leaderboardContent').contains(activeBefore));
+      const focusedVoteLabel = focusWasInLeaderboard && activeBefore.getAttribute
+        ? activeBefore.getAttribute('aria-label')
+        : null;
+
+      if (!votesLoaded) {
+        document.getElementById('leaderboardContent').innerHTML = html;
+        restoreLeaderboardFocus(activeBefore, focusWasInLeaderboard, focusedVoteLabel);
+        return;
       }
       
       // Leaderboard table
@@ -2325,6 +2337,21 @@
       `;
       
       document.getElementById('leaderboardContent').innerHTML = html;
+      restoreLeaderboardFocus(activeBefore, focusWasInLeaderboard, focusedVoteLabel);
+    }
+
+    function restoreLeaderboardFocus(activeBefore, focusWasInLeaderboard, focusedVoteLabel) {
+      if (!focusWasInLeaderboard || !activeBefore || document.contains(activeBefore)) return;
+      if (focusedVoteLabel) {
+        const match = [...document.querySelectorAll('#leaderboardContent button')]
+          .find(btn => btn.getAttribute('aria-label') === focusedVoteLabel);
+        if (match) {
+          match.focus({ preventScroll: true });
+          return;
+        }
+      }
+      (document.querySelector('#leaderboardContent [tabindex="-1"]')
+        || document.querySelector('#leaderboardContent button'))?.focus({ preventScroll: true });
     }
 
     // Navigation
@@ -2448,9 +2475,9 @@
             <h4 style="color: #ff5c9d; margin-bottom: 0.5rem;">⚠️ NVIDIA GPU Notice</h4>
             <p style="color: var(--text-secondary);">
               This distro requires manual NVIDIA driver setup, which can be challenging. Consider alternatives like 
-              <strong style="color: var(--accent-primary);">Bazzite</strong> (needs 8GB of RAM), 
-              <strong style="color: var(--accent-primary);">Nobara</strong>, or 
-              <strong style="color: var(--accent-primary);">Pop!_OS</strong> for easier NVIDIA setup. GTX 900 or 10 series? Of these three, only Bazzite sets up the driver for you.
+              ${answers[4] === '4gb'
+                ? '<strong style="color: var(--accent-primary);">Pop!_OS</strong> for easier NVIDIA setup.'
+                : '<strong style="color: var(--accent-primary);">Bazzite</strong> (needs 8GB of RAM), <strong style="color: var(--accent-primary);">Nobara</strong>, or <strong style="color: var(--accent-primary);">Pop!_OS</strong> for easier NVIDIA setup. GTX 900 or 10 series? Of these three, only Bazzite sets up the driver for you.'}
             </p>
           </div>
         `;
@@ -2640,6 +2667,22 @@
           'independent': 'an independent'
         };
         reasons.push(`<strong>${baseNames[base]}-based as requested:</strong> You'll get the ${base === 'arch' ? 'AUR and rolling updates' : base === 'debian' ? 'solid base and huge software repositories' : base === 'fedora' ? 'cutting-edge features and fresh software' : 'unique approach'} you wanted.`);
+      } else if (base && base !== 'any' && base !== distro.base) {
+        const baseNames = { debian: 'Debian', arch: 'Arch', fedora: 'Fedora', independent: 'independent' };
+        const baseLabel = baseNames[base] || base;
+        const baseStillEligible = typeof matchesImmutablePreference === 'function' && distros.some(d =>
+          d.base === base
+          && matchesImmutablePreference(d)
+          && matchesServerPreference(d)
+          && fitsRam(d)
+          && matchesGraphicsNeeds(d)
+          && matchesDesktopPreference(d)
+          && (typeof matchesAlternativeFit !== 'function' || matchesAlternativeFit(d))
+        );
+        const article = /^[aeiou]/i.test(baseLabel) ? 'An' : 'A';
+        reasons.push(baseStillEligible
+          ? `<strong>Base note:</strong> ${article} ${baseLabel}-based distro still fits your other answers, but ${distro.name} scored better overall.`
+          : `<strong>Base note:</strong> No ${baseLabel}-based distro matched your other answers, so ${distro.name} is the closest fit.`);
       }
 
       // Use case matching
@@ -2663,7 +2706,9 @@
 
       // If no reasons (shouldn't happen, but safety check)
       if (reasons.length === 0) {
-        reasons.push(`<strong>Best match:</strong> Based on your preferences, ${distro.name} scored highest in our recommendation algorithm.`);
+        reasons.push(Object.keys(answers).length === 0
+          ? `<strong>Shared result:</strong> This distro was opened from a shared link, so there are no quiz answers to explain.`
+          : `<strong>Best match:</strong> Based on your preferences, ${distro.name} scored highest in our recommendation algorithm.`);
       }
 
       return reasons.map(reason => `<p style="margin-bottom: 1rem;">• ${reason}</p>`).join('');
@@ -2801,7 +2846,22 @@
         if (pa !== pb) return pa < pb ? a : b;
         return a.localeCompare(b) <= 0 ? a : b;
       });
-      return distros.find(d => d.name === topDistro);
+      let winner = distros.find(d => d.name === topDistro);
+      // Bazzite is the only immutable gaming distro. If the user asked for both and
+      // did not name a conflicting base, prefer it over a non-gaming immutable pick.
+      if (useCase === 'gaming' && wantsImmutable === 'yes' && winner && !winner.useCase.includes('gaming')) {
+        const bazzite = distros.find(d => d.name === 'Bazzite');
+        if (bazzite && scores[bazzite.name] !== undefined && (!base || base === 'any' || base === bazzite.base)) {
+          winner = bazzite;
+        }
+      }
+      return winner;
+    }
+
+    function matchesAlternativeFit(distro) {
+      if (answers[1] === 'beginner' && distro.difficulty === 'advanced') return false;
+      if (answers[2] === 'laptop' && !distro.laptopFriendly) return false;
+      return true;
     }
 
     function calculateAlternatives(recommended) {
@@ -2811,15 +2871,18 @@
         .filter(matchesServerPreference)
         .filter(fitsRam)
         .filter(matchesGraphicsNeeds)
-        .filter(matchesDesktopPreference);
+        .filter(matchesDesktopPreference)
+        .filter(matchesAlternativeFit);
       const alternatives = eligibleDistros
         .filter(d => d.base === recommended.base || d.difficulty === recommended.difficulty)
         .slice(0, 3);
 
       if (alternatives.length < 3) {
-        alternatives.push(...eligibleDistros
-          .filter(d => !alternatives.includes(d))
-          .slice(0, 3 - alternatives.length));
+        const padPool = eligibleDistros.filter(d => !alternatives.includes(d));
+        const useCase = answers[9];
+        const preferred = useCase ? padPool.filter(d => d.useCase.includes(useCase)) : [];
+        const rest = padPool.filter(d => !preferred.includes(d));
+        alternatives.push(...preferred.concat(rest).slice(0, 3 - alternatives.length));
       }
 
       return alternatives;
@@ -3052,7 +3115,7 @@
       if (!rows.length || !rows[0].values.length) return;
       const colors = names.map(n => (distros.find(d => d.name === n) || {}).brandColor || '#00d4ff');
       const html = `
-        <div class="compare-table-wrap">
+        <div class="compare-table-wrap" tabindex="0" role="region" aria-label="Comparison table">
           <table class="compare-table">
             <caption class="visually-hidden">Side-by-side comparison of the selected distros</caption>
             <thead>
@@ -3100,7 +3163,7 @@
       const html = Object.keys(wikiTerms).map(key => {
         const term = wikiTerms[key];
         return `
-          <div class="distro-card">
+          <div class="distro-card" style="cursor: default;">
             <h3>${term.title}</h3>
             <p style="color: var(--text-secondary);">${term.description}</p>
           </div>
@@ -3186,7 +3249,9 @@
       modal.classList.remove('active');
       const top = Array.from(document.querySelectorAll('.modal.active')).at(-1);
       setBackgroundInert(top || null);
-      modalOpeners.pop()?.focus();
+      if (typeof hideTooltip === 'function') hideTooltip();
+      const opener = modalOpeners.pop();
+      if (opener && document.contains(opener)) opener.focus();
     }
 
     let distroModalRequest = 0;
@@ -3262,7 +3327,7 @@
             ${commentsState === 'loading' ? `
               <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">Loading comments…</p>
             ` : distroComments.length === 0 ? `
-              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">${commentsError ? "Couldn't load comments right now." : commentsSkipped && !supabaseInitSettled ? 'Loading comments…' : 'No comments yet. Be the first!'}</p>
+              <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">${commentsError || (commentsSkipped && supabaseInitSettled) ? "Couldn't load comments right now." : commentsSkipped && !supabaseInitSettled ? 'Loading comments…' : 'No comments yet. Be the first!'}</p>
             ` : distroComments.map(comment => {
               const canDelete = currentUser && currentUser.id === comment.user_id;
               return `
@@ -3281,6 +3346,7 @@
         </div>
       `;
 
+      if (typeof hideTooltip === 'function') hideTooltip();
       document.getElementById('modalContent').innerHTML = html;
     }
 
@@ -3487,12 +3553,16 @@
           if (!currentUser) return;
           currentUser = null;
           lastVote = null;
+          closeProfileModal();
           renderAuth();
           refreshOpenDistroModal();
           loadVotes().then(ok => { if (ok !== null && isCurrent()) renderLeaderboard(); });
         } else if (event === 'SIGNED_IN' && session) {
+          const previousId = currentUser ? currentUser.id : null;
           loadProfile(session.user.id, isCurrent).then(() => {
             if (!isCurrent()) return;
+            // SIGNED_IN also fires on tab refocus; only close Edit Profile when the account changed.
+            if (previousId && previousId !== session.user.id) closeProfileModal();
             renderAuth();
             refreshOpenDistroModal();
             loadVotes().then(ok => { if (ok !== null && isCurrent()) renderLeaderboard(); });
@@ -3517,7 +3587,12 @@
       const startGeneration = authGeneration;
       const { data, error } = await supabaseClient.from('profiles').select('username, avatar_url').eq('id', userId).single();
       if ((isCurrent && !isCurrent()) || startGeneration !== authGeneration) return; // superseded by a newer auth event
-      if (error) console.error('DistroMatch: could not load profile', error);
+      if (error) {
+        console.error('DistroMatch: could not load profile', error);
+        // A failed load for a different account must not keep showing the previous user.
+        if (currentUser && currentUser.id !== userId) currentUser = null;
+        return;
+      }
       if (data) {
         currentUser = { id: userId, username: data.username, avatar_url: data.avatar_url };
       }
@@ -3573,6 +3648,7 @@
     }
 
     function openProfileModal() {
+      if (!currentUser) return;
       document.getElementById('profileUsername').value = currentUser.username;
       document.getElementById('profileAvatarUrl').value = currentUser.avatar_url || '';
       document.getElementById('profileNewPassword').value = '';
@@ -3591,6 +3667,8 @@
 
     function closeProfileModal() {
       hideModalEl('profileModal');
+      const password = document.getElementById('profileNewPassword');
+      if (password) password.value = '';
     }
 
     // Uploads still running. saveProfile refuses until they finish: the new URL is only known then.
@@ -3600,6 +3678,11 @@
       if (!file) return;
 
       const status = document.getElementById('profileAvatarStatus');
+      if (!currentUser) {
+        event.target.value = '';
+        status.textContent = 'Sign in again to upload an avatar.';
+        return;
+      }
 
       if (!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type)) {
         status.textContent = 'Please choose a PNG, JPEG, WebP or GIF image.';
@@ -3611,7 +3694,8 @@
       }
 
       status.textContent = 'Uploading...';
-      const path = `${currentUser.id}/avatar`;
+      const accountId = currentUser.id;
+      const path = `${accountId}/avatar`;
       let error;
       avatarUploads++;
       try {
@@ -3622,6 +3706,9 @@
       } finally {
         avatarUploads--;
       }
+
+      // A sign-out or account switch while the upload was in flight must not fill the next user's form.
+      if (!currentUser || currentUser.id !== accountId) return;
 
       if (error) {
         // Browsers fire no change event for the file that is already selected, so clear it
@@ -3655,7 +3742,10 @@
       const username = document.getElementById('profileUsername').value.trim();
       const avatarUrl = document.getElementById('profileAvatarUrl').value.trim();
 
-      if (!currentUser) return;
+      if (!currentUser) {
+        announceProfileError('Sign in again to save your profile.');
+        return;
+      }
       // Saving now would store the old avatar URL and silently drop the picture just picked.
       if (avatarUploads > 0) {
         announceProfileError('Your avatar is still uploading. Wait for it to finish, then save.');
@@ -3734,10 +3824,10 @@
         return;
       }
 
+      closeProfileModal();
       await supabaseClient.auth.signOut();
       currentUser = null;
       lastVote = null;
-      closeProfileModal();
       renderAuth();
       await loadVotes();
       renderLeaderboard();
@@ -3832,7 +3922,13 @@
       });
 
       if (error) {
-        announceAuthError('Wrong username or password.');
+        if (error.status === 429) {
+          announceAuthError('Too many attempts. Wait a moment and try again.');
+          return;
+        }
+        const msg = String(error.message || '');
+        const retryable = error.name === 'AuthRetryableFetchError' || /network|fetch|429|503|502/i.test(msg);
+        announceAuthError(retryable ? 'Could not reach the server. Please try again.' : 'Wrong username or password.');
         return;
       }
 

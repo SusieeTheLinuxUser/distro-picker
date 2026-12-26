@@ -245,3 +245,41 @@ test('Save during an avatar upload is refused, and a failed upload can be retrie
   assert.equal(saved.length, 1);
   assert.match(saved[0].avatar_url, /^https:\/\/x\.test\/avatar\?width=128&cb=\d+$/);
 });
+
+test('an avatar upload that finishes after an account change does not fill the new profile form', async () => {
+  const src = sliceBetween('let avatarUploads', 'async function changePassword');
+  const els = {};
+  const document = { getElementById: (id) => (els[id] ||= { value: '', textContent: '', style: {}, src: '' }) };
+  let finishUpload;
+  const supabaseClient = {
+    storage: { from: () => ({
+      upload: () => new Promise(resolve => { finishUpload = resolve; }),
+      getPublicUrl: () => ({ data: { publicUrl: 'https://x.test/avatar?width=128' } })
+    }) }
+  };
+  const api = new Function(
+    'document', 'supabaseClient', 'USERNAME_PATTERN', 'announceProfileError',
+    'closeProfileModal', 'renderAuth',
+    'let currentUser = { id: "u1", username: "alice" };\n' + src +
+      '\nreturn { handleAvatarFileSelect, setUser(u) { currentUser = u; } };'
+  )(document, supabaseClient, /^\w+$/, () => {}, () => {}, () => {});
+
+  const input = { files: [{ type: 'image/png', size: 10 }], value: 'me.png' };
+  const upload = api.handleAvatarFileSelect({ target: input });
+  api.setUser({ id: 'u2', username: 'bob' });
+  els.profileAvatarUrl = { value: 'https://bob.test/avatar' };
+  els.profileAvatarStatus = { textContent: '' };
+  finishUpload({ error: null });
+  await upload;
+  assert.equal(els.profileAvatarUrl.value, 'https://bob.test/avatar');
+  assert.equal(els.profileAvatarStatus.textContent, '');
+});
+
+test('closing Edit Profile clears the new-password field', () => {
+  const src = sliceBetween('function closeProfileModal', '// Uploads still running');
+  const password = { value: 'secret-password' };
+  const document = { getElementById: (id) => id === 'profileNewPassword' ? password : null };
+  const closeProfileModal = new Function('document', 'hideModalEl', src + '\nreturn closeProfileModal;')(document, () => {});
+  closeProfileModal();
+  assert.equal(password.value, '');
+});
