@@ -256,6 +256,51 @@ test('generateExplanation: a lost base preference is not described as impossible
   assert.doesNotMatch(out, /No Fedora-based distro matched/);
 });
 
+test('generateExplanation: an unsuitable requested-base distro is not described as still fitting', () => {
+  const answers = { 1: 'beginner', 2: 'laptop', 3: 'nvidia', 4: '4gb', 5: 'yes', 6: 'independent', 7: 'gnome', 8: 'rolling', 9: 'daily' };
+  const { calculateRecommendation } = loadLogic(answers);
+  const pick = calculateRecommendation();
+  const out = new Function('answers', dataSrc + '\n' + explanationSrc + '\n' + scoringSrc + '\nreturn generateExplanation;')(answers)(pick);
+  assert.equal(pick.base === 'independent', false, `expected a non-independent pick, got ${pick.name}`);
+  assert.match(out, /No independent-based distro matched/);
+  assert.doesNotMatch(out, /A independent-based/);
+  assert.doesNotMatch(out, /still fits? your other answers/);
+});
+
+test('generateExplanation: Arch and independent base notes use "An"', () => {
+  const makeGen = (answers) => new Function('answers', dataSrc + '\n' + explanationSrc + '\n' + scoringSrc + '\nreturn generateExplanation;')(answers);
+  const archAnswers = { 1: 'beginner', 2: 'laptop', 3: 'nvidia', 4: '4gb', 5: 'no', 6: 'arch', 7: 'gnome', 8: 'stable', 9: 'daily' };
+  const independentAnswers = { 1: 'beginner', 2: 'laptop', 3: 'nvidia', 4: '8gb', 5: 'no', 6: 'independent', 7: 'gnome', 8: 'stable', 9: 'daily' };
+  const archPick = loadLogic(archAnswers).calculateRecommendation();
+  const independentPick = loadLogic(independentAnswers).calculateRecommendation();
+  assert.notEqual(archPick.base, 'arch');
+  assert.notEqual(independentPick.base, 'independent');
+  const archOut = makeGen(archAnswers)(archPick);
+  const independentOut = makeGen(independentAnswers)(independentPick);
+  assert.match(archOut, /An Arch-based distro still fits/);
+  assert.doesNotMatch(archOut, /A Arch-based/);
+  assert.match(independentOut, /An independent-based distro still fits/);
+  assert.doesNotMatch(independentOut, /A independent-based/);
+});
+
+test('restoreLeaderboardFocus keeps the same Vote button without scrolling', () => {
+  const src = sliceBetween('function restoreLeaderboardFocus', '// Navigation');
+  const focused = [];
+  const voidBtn = {
+    getAttribute: (name) => name === 'aria-label' ? 'Vote for Void Linux' : null,
+    focus: (opts) => focused.push({ id: 'void', opts })
+  };
+  const status = { focus: (opts) => focused.push({ id: 'status', opts }) };
+  const document = {
+    contains: () => false,
+    querySelectorAll: () => [voidBtn],
+    querySelector: (sel) => sel.includes('tabindex') ? status : voidBtn
+  };
+  const restore = new Function('document', src + '\nreturn restoreLeaderboardFocus;')(document);
+  restore(voidBtn, true, 'Vote for Void Linux');
+  assert.deepEqual(focused, [{ id: 'void', opts: { preventScroll: true } }]);
+});
+
 test('the whole inline script parses (the marker slices alone would miss a syntax error elsewhere)', () => {
   assert.doesNotThrow(() => new Function(js));
 });
@@ -409,4 +454,32 @@ test('mobile/a11y guards: grids clamp to 100%, wiki terms show focus, skip link 
   assert.ok(fb.indexOf('ta.remove()') !== -1, 'fallbackCopyText must remove the temp textarea');
   assert.ok(fb.indexOf('ta.remove()') < fb.indexOf('prevFocus.focus()'),
     'focus must be restored after ta.remove()');
+});
+
+test('a rate-limited login says to wait instead of calling the password wrong', async () => {
+  const src = sliceBetween('async function handleLogin', 'function renderAuth');
+  const errors = [];
+  const document = {
+    getElementById: (id) => id === 'authUsername' ? { value: 'alice' } : { value: 'correct-horse' }
+  };
+  const supabaseClient = {
+    from: () => ({
+      select: () => ({
+        ilike: () => ({
+          maybeSingle: async () => ({ data: { id: 'u1' }, error: null })
+        })
+      })
+    }),
+    auth: {
+      signInWithPassword: async () => ({ data: null, error: { status: 429, message: 'Request rate limit reached' } })
+    }
+  };
+  const handleLogin = new Function(
+    'document', 'USERNAME_PATTERN', 'announceAuthError', 'supabaseClient', 'escapeLike', 'loginEmailFor',
+    'loadProfile', 'closeAuthModal', 'renderAuth', 'loadVotes', 'renderLeaderboard',
+    src + '\nreturn handleLogin;'
+  )(document, /^[a-zA-Z0-9_]{3,20}$/, (m) => errors.push(m), supabaseClient, (s) => s, (id) => id + '@distropicker.local',
+    async () => {}, () => {}, () => {}, async () => {}, () => {});
+  await handleLogin();
+  assert.deepEqual(errors, ['Too many attempts. Wait a moment and try again.']);
 });

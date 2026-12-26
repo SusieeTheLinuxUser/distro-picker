@@ -274,3 +274,12 @@ test('an avatar upload that finishes after an account change does not fill the n
   assert.equal(els.profileAvatarUrl.value, 'https://bob.test/avatar');
   assert.equal(els.profileAvatarStatus.textContent, '');
 });
+
+test('closing Edit Profile clears the new-password field', () => {
+  const src = sliceBetween('function closeProfileModal', '// Uploads still running');
+  const password = { value: 'secret-password' };
+  const document = { getElementById: (id) => id === 'profileNewPassword' ? password : null };
+  const closeProfileModal = new Function('document', 'hideModalEl', src + '\nreturn closeProfileModal;')(document, () => {});
+  closeProfileModal();
+  assert.equal(password.value, '');
+});

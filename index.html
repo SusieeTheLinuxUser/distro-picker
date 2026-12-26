@@ -2246,7 +2246,7 @@
       // User voting status
       if (!votesLoaded) {
         html += `
-          <div style="background: var(--bg-card); border: 2px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; max-width: 600px; margin-left: auto; margin-right: auto;">
+          <div tabindex="-1" style="background: var(--bg-card); border: 2px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; max-width: 600px; margin-left: auto; margin-right: auto;">
             <p style="color: var(--text-secondary); text-align: center;">Couldn't load votes right now.</p>
           </div>
         `;
@@ -2283,8 +2283,15 @@
         `;
       }
 
+      const activeBefore = document.activeElement;
+      const focusWasInLeaderboard = !!(activeBefore && document.getElementById('leaderboardContent').contains(activeBefore));
+      const focusedVoteLabel = focusWasInLeaderboard && activeBefore.getAttribute
+        ? activeBefore.getAttribute('aria-label')
+        : null;
+
       if (!votesLoaded) {
         document.getElementById('leaderboardContent').innerHTML = html;
+        restoreLeaderboardFocus(activeBefore, focusWasInLeaderboard, focusedVoteLabel);
         return;
       }
       
@@ -2329,13 +2336,22 @@
         </div>
       `;
       
-      const activeBefore = document.activeElement;
-      const focusWasInLeaderboard = !!(activeBefore && document.getElementById('leaderboardContent').contains(activeBefore));
       document.getElementById('leaderboardContent').innerHTML = html;
-      if (focusWasInLeaderboard && activeBefore && !document.contains(activeBefore)) {
-        (document.querySelector('#leaderboardContent [tabindex="-1"]')
-          || document.querySelector('#leaderboardContent button'))?.focus();
+      restoreLeaderboardFocus(activeBefore, focusWasInLeaderboard, focusedVoteLabel);
+    }
+
+    function restoreLeaderboardFocus(activeBefore, focusWasInLeaderboard, focusedVoteLabel) {
+      if (!focusWasInLeaderboard || !activeBefore || document.contains(activeBefore)) return;
+      if (focusedVoteLabel) {
+        const match = [...document.querySelectorAll('#leaderboardContent button')]
+          .find(btn => btn.getAttribute('aria-label') === focusedVoteLabel);
+        if (match) {
+          match.focus({ preventScroll: true });
+          return;
+        }
       }
+      (document.querySelector('#leaderboardContent [tabindex="-1"]')
+        || document.querySelector('#leaderboardContent button'))?.focus({ preventScroll: true });
     }
 
     // Navigation
@@ -2661,9 +2677,11 @@
           && fitsRam(d)
           && matchesGraphicsNeeds(d)
           && matchesDesktopPreference(d)
+          && (typeof matchesAlternativeFit !== 'function' || matchesAlternativeFit(d))
         );
+        const article = /^[aeiou]/i.test(baseLabel) ? 'An' : 'A';
         reasons.push(baseStillEligible
-          ? `<strong>Base note:</strong> A ${baseLabel}-based distro still fit your other answers, but ${distro.name} scored better overall.`
+          ? `<strong>Base note:</strong> ${article} ${baseLabel}-based distro still fits your other answers, but ${distro.name} scored better overall.`
           : `<strong>Base note:</strong> No ${baseLabel}-based distro matched your other answers, so ${distro.name} is the closest fit.`);
       }
 
@@ -3649,6 +3667,8 @@
 
     function closeProfileModal() {
       hideModalEl('profileModal');
+      const password = document.getElementById('profileNewPassword');
+      if (password) password.value = '';
     }
 
     // Uploads still running. saveProfile refuses until they finish: the new URL is only known then.
@@ -3902,6 +3922,10 @@
       });
 
       if (error) {
+        if (error.status === 429) {
+          announceAuthError('Too many attempts. Wait a moment and try again.');
+          return;
+        }
         const msg = String(error.message || '');
         const retryable = error.name === 'AuthRetryableFetchError' || /network|fetch|429|503|502/i.test(msg);
         announceAuthError(retryable ? 'Could not reach the server. Please try again.' : 'Wrong username or password.');
