@@ -1823,6 +1823,7 @@
         useCase: ['development', 'server'],
         website: 'https://chimera-linux.org/',
         gpuSupport: ['amd', 'intel'],
+        musl: true, // musl libc: most proprietary apps need Flatpak or a container (chimera-linux.org/docs/configuration/musl)
         laptopFriendly: false,
         ramRecommended: '4gb',
         bootloader: 'GRUB or systemd-boot (choice during install)',
@@ -2681,7 +2682,12 @@
     function matchesGraphicsNeeds(distro) {
       const gpu = answers[3];
       if (gpu && gpu !== 'none' && !distro.gpuSupport.includes(gpu)) return false;
-      return !distro.softwareRendering || (answers[9] !== 'gaming' && answers[9] !== 'creative');
+      if (answers[9] === 'gaming' || answers[9] === 'creative') {
+        // Qubes apps render on the CPU unless a dedicated GPU is passed through.
+        // Chimera's musl libc keeps most proprietary games and creative apps from running natively.
+        if (distro.softwareRendering || distro.musl) return false;
+      }
+      return true;
     }
 
     // Distros flagged desktopStrict ship one desktop and no edition with another, so they
