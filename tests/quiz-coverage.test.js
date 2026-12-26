@@ -177,6 +177,21 @@ test('quality pass 2026-12: beginner wanting an immutable distro gets the least-
   assert.notEqual(pick.difficulty, 'advanced', `beginner got advanced pick ${pick.name}`);
 });
 
+test('gaming + immutable prefers Bazzite when it can install and no other base was named', () => {
+  setAnswers({ 1: 'some', 2: 'desktop', 3: 'amd', 4: '16gb', 5: 'yes', 6: 'any', 7: 'any', 8: 'any', 9: 'gaming' });
+  const pick = calculateRecommendation();
+  assert.equal(pick.name, 'Bazzite');
+});
+
+test('beginner laptop alternatives stay beginner-safe and laptop-friendly', () => {
+  setAnswers({ 1: 'beginner', 2: 'laptop', 3: 'intel', 4: '8gb', 5: 'no', 6: 'arch', 7: 'any', 8: 'any', 9: 'daily' });
+  const pick = calculateRecommendation();
+  for (const alt of logic.calculateAlternatives(pick)) {
+    assert.notEqual(alt.difficulty, 'advanced', alt.name);
+    assert.ok(alt.laptopFriendly, alt.name);
+  }
+});
+
 test('quality pass 2026-12 sweep: no clearly bad pick in any of the 216,000 answer sets (non-server)', () => {
   // Invariants for non-server use: beginners never get advanced distros, NVIDIA users
   // never get unsupported GPUs or manual-setup distros at low experience, 4GB users
@@ -216,6 +231,16 @@ test('quality pass 2026-12 sweep: no clearly bad pick in any of the 216,000 answ
       if (answers[2] === 'laptop') {
         assert.ok(pick.laptopFriendly,
           `laptop user got non-laptop-friendly ${pick.name} for ${JSON.stringify(answers)}`);
+      }
+      for (const alt of logic.calculateAlternatives(pick)) {
+        if (answers[1] === 'beginner') {
+          assert.notEqual(alt.difficulty, 'advanced',
+            `beginner alternative ${alt.name} is advanced for ${JSON.stringify(answers)}`);
+        }
+        if (answers[2] === 'laptop') {
+          assert.ok(alt.laptopFriendly,
+            `laptop alternative ${alt.name} is not laptop-friendly for ${JSON.stringify(answers)}`);
+        }
       }
       return;
     }

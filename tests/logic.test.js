@@ -240,8 +240,10 @@ test('generateExplanation: non-empty reason list for full answers and partial sh
   // Partial answers (share link with only some questions answered) must not throw.
   const { distros } = loadLogic({ ...BASELINE });
   assert.ok(makeGen({ 1: 'beginner' })(distros[0]).includes('<p'));
-  // No answers at all (distro-only share link): the generic fallback reason.
-  assert.ok(makeGen({})(distros[0]).includes('Best match'));
+  // No answers at all (distro-only share link): say the result came from the link.
+  const shared = makeGen({})(distros[0]);
+  assert.ok(shared.includes('Shared result'));
+  assert.ok(!shared.includes('scored highest'));
 });
 
 test('the whole inline script parses (the marker slices alone would miss a syntax error elsewhere)', () => {
