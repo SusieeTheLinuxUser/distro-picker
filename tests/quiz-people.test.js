@@ -6,7 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 // Written before running the quiz. Each row has a person, answers in question
-// order, reasonable picks and examples of bad fits. Preferences can conflict.
+// order, reasonable picks and examples of bad fits. The shortlist is about
+// suitability. Hard requirements still apply (e.g. only two of the three
+// server distros are traditional).
 // Experience, device, GPU, RAM, immutable, base, desktop, release, use.
 const people = [
   ['First Linux install on an old laptop', 'beginner laptop intel 4gb unsure any xfce stable daily',
@@ -81,7 +83,8 @@ for (const [person, choices, acceptable, bad] of people) {
     for (const name of [...acceptable, ...bad]) {
       assert.ok(distros.some(d => d.name === name), `Unknown distro: ${name}`);
     }
-    const { name } = calculateRecommendation();
+    const { name, immutable } = calculateRecommendation();
+    if (answers[5] !== 'unsure') assert.equal(immutable, answers[5] === 'yes', name);
     assert.ok(!bad.includes(name), `Bad fit: ${name}`);
     assert.ok(acceptable.includes(name), `Got ${name}, expected one of ${acceptable.join(', ')}`);
   });

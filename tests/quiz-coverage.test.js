@@ -88,13 +88,22 @@ test('audit M4: elementary OS can win (GNOME answers match its Pantheon desktop)
   assert.equal(calculateRecommendation().name, 'elementary OS');
 });
 
-test('audit M4 coverage: every distro wins at least one of all 216,000 answer sets', () => {
+test('all 216,000 answer sets: every distro can win and all suggestions fit the graphics needs', () => {
   const wins = new Set();
   let combos = 0;
   (function rec(qi) {
     if (qi === quizQuestions.length) {
       combos++;
-      wins.add(calculateRecommendation().name);
+      const pick = calculateRecommendation();
+      wins.add(pick.name);
+      for (const d of [pick, ...logic.calculateAlternatives(pick)]) {
+        if (answers[3] !== 'none') {
+          assert.ok(d.gpuSupport.includes(answers[3]), `${d.name} lacks GPU support for ${JSON.stringify(answers)}`);
+        }
+        if (answers[9] === 'gaming' || answers[9] === 'creative') {
+          assert.notEqual(d.name, 'Qubes OS', `Qubes uses software rendering for apps: ${JSON.stringify(answers)}`);
+        }
+      }
       return;
     }
     const q = quizQuestions[qi];

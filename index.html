@@ -1895,6 +1895,7 @@
         useCase: ['development'],
         website: 'https://www.qubes-os.org/',
         gpuSupport: ['intel'],
+        softwareRendering: true, // Qubes apps use the CPU unless a dedicated GPU is passed through (qubes-os.org/faq/)
         laptopFriendly: true,
         ramRecommended: '16gb',
         bootloader: 'GRUB',
@@ -2675,6 +2676,12 @@
       return answers[9] !== 'server' || distro.useCase.includes('server');
     }
 
+    function matchesGraphicsNeeds(distro) {
+      const gpu = answers[3];
+      if (gpu && gpu !== 'none' && !distro.gpuSupport.includes(gpu)) return false;
+      return !distro.softwareRendering || (answers[9] !== 'gaming' && answers[9] !== 'creative');
+    }
+
     // Distros flagged desktopStrict ship one desktop and no edition with another, so they
     // are only offered for that desktop or without a preference (Omarchy ships Hyprland only).
     function matchesDesktopPreference(distro) {
@@ -2704,7 +2711,7 @@
       // before the popularity rank (audit M5).
       let details = {};
 
-      distros.filter(matchesImmutablePreference).filter(matchesServerPreference).filter(fitsRam).filter(matchesDesktopPreference).forEach(distro => {
+      distros.filter(matchesImmutablePreference).filter(matchesServerPreference).filter(fitsRam).filter(matchesGraphicsNeeds).filter(matchesDesktopPreference).forEach(distro => {
         let score = 0;
         let detail = 0;
         const add = (points) => { score += points; if (points > 0) detail++; };
@@ -2726,13 +2733,8 @@
 
         // GPU support - CRITICAL for NVIDIA users
         if (gpu === 'nvidia') {
-          if (distro.gpuSupport.includes('nvidia')) {
-            add(50); // Big bonus for NVIDIA support
-            // Extra bonus for distros that set the NVIDIA driver up automatically
-            if (distro.nvidiaEase === 'auto') add(30);
-          } else {
-            score -= 40; // Heavy penalty for lack of NVIDIA support
-          }
+          add(50); // All eligible distros support the selected GPU
+          if (distro.nvidiaEase === 'auto') add(30);
           // Manual NVIDIA driver setup is a bad pick for less experienced users
           if (distro.nvidiaEase === 'manual' && (experience === 'beginner' || experience === 'some')) score -= 35;
         }
@@ -2800,6 +2802,7 @@
         .filter(matchesImmutablePreference)
         .filter(matchesServerPreference)
         .filter(fitsRam)
+        .filter(matchesGraphicsNeeds)
         .filter(matchesDesktopPreference);
       const alternatives = eligibleDistros
         .filter(d => d.base === recommended.base || d.difficulty === recommended.difficulty)
