@@ -60,6 +60,8 @@ test('data: every distro has a unique popularity rank and a known nvidiaEase', (
     assert.equal(distros.find(d => d.name === n).nvidiaEase, 'auto', `${n} should be auto`);
   }
   assert.equal(distros.find(d => d.name === 'Bazzite').needsOver4gb, true, 'Bazzite needs 8GB to install');
+  assert.equal(distros.find(d => d.name === 'Chimera Linux').musl, true, 'Chimera is musl-only');
+  assert.equal(distros.filter(d => d.musl).map(d => d.name).join(), 'Chimera Linux');
 });
 
 test('audit M5: the mainstream beginner answer set picks Ubuntu, not the last array entry', () => {
@@ -88,13 +90,23 @@ test('audit M4: elementary OS can win (GNOME answers match its Pantheon desktop)
   assert.equal(calculateRecommendation().name, 'elementary OS');
 });
 
-test('audit M4 coverage: every distro wins at least one of all 216,000 answer sets', () => {
+test('all 216,000 answer sets: every distro can win and all suggestions fit the graphics needs', () => {
   const wins = new Set();
   let combos = 0;
   (function rec(qi) {
     if (qi === quizQuestions.length) {
       combos++;
-      wins.add(calculateRecommendation().name);
+      const pick = calculateRecommendation();
+      wins.add(pick.name);
+      for (const d of [pick, ...logic.calculateAlternatives(pick)]) {
+        if (answers[3] !== 'none') {
+          assert.ok(d.gpuSupport.includes(answers[3]), `${d.name} lacks GPU support for ${JSON.stringify(answers)}`);
+        }
+        if (answers[9] === 'gaming' || answers[9] === 'creative') {
+          assert.notEqual(d.name, 'Qubes OS', `Qubes uses software rendering for apps: ${JSON.stringify(answers)}`);
+          assert.notEqual(d.name, 'Chimera Linux', `Chimera is musl-only and a poor fit for ${answers[9]}: ${JSON.stringify(answers)}`);
+        }
+      }
       return;
     }
     const q = quizQuestions[qi];
