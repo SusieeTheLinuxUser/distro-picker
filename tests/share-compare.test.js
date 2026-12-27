@@ -277,8 +277,10 @@ test('showResults only offers comparison when at least two distros match', () =>
     '\nshowResults();'
   );
   const server = { ...BASELINE, 3: 'nvidia', 9: 'server' };
-  for (const [immutable, expected] of [['no', 0], ['yes', 0], ['unsure', 2]]) {
-    // Traditional servers have only Debian here. Immutable servers have only NixOS.
+  for (const [immutable, expected] of [['no', 0], ['yes', 0], ['unsure', 0]]) {
+    // Beginner laptop server answers leave only Debian (traditional) or NixOS (immutable).
+    // Chimera and the other server distros are advanced or not laptop-friendly, so they
+    // are not offered as alternatives and Compare stays hidden.
     const els = { quizContent: {}, progressFill: { style: {} }, progressBar: { setAttribute() {} }, quizAnnouncer: {} };
     render({ ...server, 5: immutable }, { getElementById: id => els[id] });
     const result = els.quizContent.innerHTML;
