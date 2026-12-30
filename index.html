@@ -568,11 +568,23 @@
     }
 
     .alt-card {
+      position: relative;
       background: var(--bg-card);
       border: 1px solid var(--border-color);
       border-radius: 12px;
       padding: 1.5rem;
       transition: all 0.3s ease;
+    }
+
+    .alt-card-body::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+
+    .alt-card .compare-toggle {
+      position: relative;
+      z-index: 1;
     }
 
     .alt-card:hover {
@@ -2540,7 +2552,7 @@
 
             ${alternatives.length ? `
             <label class="compare-toggle">
-              <input type="checkbox" class="compare-checkbox" value="${escapeHtml(recommended.name)}" aria-label="Compare ${escapeHtml(recommended.name)}" onchange="onCompareToggle(this)">
+              <input type="checkbox" class="compare-checkbox" value="${escapeHtml(recommended.name)}" aria-label="Compare this distro: ${escapeHtml(recommended.name)}" onchange="onCompareToggle(this)">
               Compare this distro
             </label>
             ` : ''}

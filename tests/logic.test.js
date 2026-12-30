@@ -482,12 +482,17 @@ test('phone layout and accessibility guards: inline-block .btn, flex-wrap result
   assert.notEqual(termMatch[1], 'packageManager', 'Q6 "base distribution" must not open Package Manager tooltip');
   assert.ok(wikiTerms[termMatch[1]], `wikiTerms missing entry for ${termMatch[1]}`);
 
-  // Alternative cards must not nest <input type="checkbox"> inside role="button", and
-  // compare checkboxes must announce the distro name.
+  // Alternative cards must not nest <input type="checkbox"> inside role="button", keep the
+  // full card clickable via ::after overlay, and keep compare checkboxes descriptive & voice-matched.
   assert.ok(!/<div class="alt-card"[^>]*role="button"/.test(showResultsSrc),
     '.alt-card must not put role="button" around the compare checkbox');
   assert.match(showResultsSrc, /class="alt-card-body" role="button" tabindex="0"/);
-  assert.match(showResultsSrc, /aria-label="Compare \$\{escapeHtml\(/);
+  assert.match(showResultsSrc, /aria-label="Compare this distro: \$\{escapeHtml\(/);
+  assert.match(showResultsSrc, /aria-label="Compare \$\{escapeHtml\(distro\.name\)\}"/);
+  const altCardCss = html.slice(html.indexOf('.alt-card {'), html.indexOf('.alt-card:hover {'));
+  assert.match(altCardCss, /position:\s*relative/);
+  assert.match(altCardCss, /\.alt-card-body::after[\s\S]*inset:\s*0/);
+  assert.match(altCardCss, /\.alt-card \.compare-toggle[\s\S]*z-index:\s*1/);
   const focusRule = html.slice(html.indexOf('.option:focus-visible'), html.indexOf('.option-label {'));
   assert.match(focusRule, /\.alt-card-body:focus-visible/);
 
