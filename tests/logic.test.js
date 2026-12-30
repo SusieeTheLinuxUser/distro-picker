@@ -474,21 +474,19 @@ test('phone layout and accessibility guards: inline-block .btn, flex-wrap result
   assert.match(avatarInputTag, /min-width:\s*0/);
   assert.match(avatarInputTag, /max-width:\s*100%/);
 
-  // Q6 "base distribution" tooltip must point to a base-distribution wiki entry, not packageManager.
+  // Q6 "base distribution" tooltip must point to the baseDistribution wiki entry.
   const { wikiTerms, quizQuestions } = new Function(dataSrc + '\nreturn { wikiTerms, quizQuestions };')();
   const q6 = quizQuestions.find(q => q.id === 6);
   const termMatch = q6.question.match(/data-term="([^"]+)"/);
   assert.ok(termMatch, 'Q6 should have a wiki-term tooltip');
-  assert.notEqual(termMatch[1], 'packageManager', 'Q6 "base distribution" must not open Package Manager tooltip');
-  assert.ok(wikiTerms[termMatch[1]], `wikiTerms missing entry for ${termMatch[1]}`);
+  assert.equal(termMatch[1], 'baseDistribution', 'Q6 "base distribution" must open baseDistribution tooltip');
+  assert.ok(wikiTerms.baseDistribution, 'wikiTerms missing entry for baseDistribution');
 
-  // Alternative cards must not nest <input type="checkbox"> inside role="button", keep the
-  // full card clickable via ::after overlay, and keep compare checkboxes descriptive & voice-matched.
+  // Alternative cards must keep the compare checkbox outside .alt-card-body (not nested inside
+  // role="button"), keep the full card clickable via ::after overlay, and give every checkbox a
+  // distro-specific aria-label in rendered output.
   assert.ok(!/<div class="alt-card"[^>]*role="button"/.test(showResultsSrc),
     '.alt-card must not put role="button" around the compare checkbox');
-  assert.match(showResultsSrc, /class="alt-card-body" role="button" tabindex="0"/);
-  assert.match(showResultsSrc, /aria-label="Compare this distro: \$\{escapeHtml\(/);
-  assert.match(showResultsSrc, /aria-label="Compare \$\{escapeHtml\(distro\.name\)\}"/);
   const altCardCss = html.slice(html.indexOf('.alt-card {'), html.indexOf('.alt-card:hover {'));
   assert.match(altCardCss, /position:\s*relative/);
   assert.match(altCardCss, /\.alt-card-body::after[\s\S]*inset:\s*0/);
@@ -496,10 +494,75 @@ test('phone layout and accessibility guards: inline-block .btn, flex-wrap result
   const focusRule = html.slice(html.indexOf('.option:focus-visible'), html.indexOf('.option-label {'));
   assert.match(focusRule, /\.alt-card-body:focus-visible/);
 
+  const els = { quizContent: {}, progressFill: { style: {} }, progressBar: { setAttribute() {} }, quizAnnouncer: {} };
+  const renderedApi = new Function('answers', 'document',
+    'let sharedResultName = null, lastResultName;\n' + dataSrc +
+    sliceBetween('function needsNvidiaWarning', 'function restartQuiz') +
+    sliceBetween('function capitalizeFirst', '// Form errors') +
+    '\nconst pick = calculateRecommendation(); const alts = calculateAlternatives(pick); showResults(); return { pick, alts };'
+  )({ ...BASELINE }, { getElementById: id => els[id] });
+  const rendered = els.quizContent.innerHTML;
+  assert.ok(rendered.includes(`aria-label="Compare this distro: ${escapeHtml(renderedApi.pick.name)}"`),
+    'main checkbox missing voice-matched distro aria-label');
+  const cards = rendered.split('<div class="alt-card"').slice(1);
+  assert.equal(cards.length, renderedApi.alts.length);
+  cards.forEach((card, i) => {
+    const bodyStart = card.indexOf('class="alt-card-body" role="button" tabindex="0"');
+    assert.ok(bodyStart !== -1, `alt card ${i} missing .alt-card-body button`);
+    // Count nested <div> tags inside .alt-card-body to find its exact closing </div>.
+    let depth = 0;
+    let bodyClose = -1;
+    const tagRe = /<\/?div\b[^>]*>/g;
+    tagRe.lastIndex = card.lastIndexOf('<div', bodyStart);
+    let m;
+    while ((m = tagRe.exec(card)) !== null) {
+      if (m[0].startsWith('</')) depth--;
+      else depth++;
+      if (depth === 0) {
+        bodyClose = m.index + m[0].length;
+        break;
+      }
+    }
+    assert.ok(bodyClose !== -1, `alt card ${i} .alt-card-body closing div not found`);
+    const checkboxIdx = card.indexOf('class="compare-checkbox"');
+    assert.ok(checkboxIdx > bodyClose, `alt card ${i} compare checkbox must sit outside .alt-card-body`);
+    assert.ok(card.slice(bodyClose).includes(`aria-label="Compare ${escapeHtml(renderedApi.alts[i].name)}"`),
+      `alt card ${i} compare checkbox missing distro aria-label`);
+  });
+
   // Active nav button exposes aria-current="page" initially and via activateSection().
   assert.match(html, /<button class="nav-btn active" data-section="quiz" aria-current="page">/);
   const activateSrc = sliceBetween('function activateSection', 'function shareResult');
-  assert.match(activateSrc, /aria-current/);
+  const makeNavEl = (section, active) => {
+    const classes = new Set(active ? ['active'] : []);
+    const attrs = active ? { 'aria-current': 'page' } : {};
+    return {
+      dataset: { section },
+      classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) },
+      setAttribute: (k, v) => { attrs[k] = v; },
+      removeAttribute: (k) => { delete attrs[k]; },
+      getAttribute: (k) => attrs[k] ?? null
+    };
+  };
+  const navBtns = ['quiz', 'explore', 'wiki', 'install', 'leaderboard'].map(s => makeNavEl(s, s === 'quiz'));
+  const sections = Object.fromEntries(['quiz', 'explore', 'wiki', 'install', 'leaderboard'].map(s => [s, makeNavEl(s, s === 'quiz')]));
+  const navDoc = {
+    getElementById: id => sections[id],
+    querySelectorAll: sel => sel === '.nav-btn' ? navBtns : sel === '.section' ? Object.values(sections) : [],
+    querySelector: sel => {
+      const m = sel.match(/^\.nav-btn\[data-section="(.+)"\]$/);
+      return m ? navBtns.find(b => b.dataset.section === m[1]) || null : null;
+    }
+  };
+  const activateSection = new Function('document', 'window', activateSrc + '\nreturn activateSection;')(navDoc, { scrollTo() {} });
+  activateSection('explore');
+  for (const b of navBtns) {
+    assert.equal(b.getAttribute('aria-current'), b.dataset.section === 'explore' ? 'page' : null, b.dataset.section);
+  }
+  activateSection('wiki');
+  for (const b of navBtns) {
+    assert.equal(b.getAttribute('aria-current'), b.dataset.section === 'wiki' ? 'page' : null, b.dataset.section);
+  }
 });
 
 test('a rate-limited login says to wait instead of calling the password wrong', async () => {
