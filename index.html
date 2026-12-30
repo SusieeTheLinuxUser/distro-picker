@@ -397,6 +397,7 @@
 
     .option:focus-visible,
     .alt-card:focus-visible,
+    .alt-card-body:focus-visible,
     .distro-card:focus-visible,
     .wiki-term:focus-visible {
       border-color: var(--accent-secondary);
@@ -435,6 +436,8 @@
     }
 
     .btn {
+      display: inline-block;
+      text-decoration: none;
       padding: 1rem 2.5rem;
       border: none;
       border-radius: 10px;
@@ -565,12 +568,23 @@
     }
 
     .alt-card {
+      position: relative;
       background: var(--bg-card);
       border: 1px solid var(--border-color);
       border-radius: 12px;
       padding: 1.5rem;
-      cursor: pointer;
       transition: all 0.3s ease;
+    }
+
+    .alt-card-body::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+
+    .alt-card .compare-toggle {
+      position: relative;
+      z-index: 1;
     }
 
     .alt-card:hover {
@@ -995,7 +1009,7 @@
   </noscript>
 
   <nav>
-    <button class="nav-btn active" data-section="quiz">Quiz</button>
+    <button class="nav-btn active" data-section="quiz" aria-current="page">Quiz</button>
     <button class="nav-btn" data-section="explore">Explore Distros</button>
     <button class="nav-btn" data-section="wiki">Wiki</button>
     <button class="nav-btn" data-section="install">How to Install</button>
@@ -1235,7 +1249,7 @@
           <label for="profileAvatarFile" style="font-size: 0.85rem; color: var(--text-secondary);">Avatar</label>
           <div style="display: flex; align-items: center; gap: 0.75rem; margin-top: 0.35rem;">
             <img id="profileAvatarPreview" src="" alt="" class="user-avatar" style="display: none;">
-            <input id="profileAvatarFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange="handleAvatarFileSelect(event)" style="flex: 1; color: var(--text-secondary); font-size: 0.85rem;">
+            <input id="profileAvatarFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange="handleAvatarFileSelect(event)" style="flex: 1; min-width: 0; max-width: 100%; color: var(--text-secondary); font-size: 0.85rem;">
           </div>
           <span id="profileAvatarStatus" aria-live="polite" style="font-size: 0.8rem; color: var(--text-secondary);"></span>
           <input id="profileAvatarUrl" type="text" aria-label="Avatar image URL" placeholder="...or paste an https:// image URL" style="width: 100%; margin-top: 0.5rem; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-family: 'Outfit', sans-serif;">
@@ -1267,6 +1281,10 @@
       stable: {
         title: 'Stable/LTS Release',
         description: 'Fixed release cycle with long-term support. Updates are less frequent but thoroughly tested. Great for reliability over bleeding-edge features.'
+      },
+      baseDistribution: {
+        title: 'Base Distribution',
+        description: 'The underlying Linux family a distro is built on (such as Debian, Arch, or Fedora), which shapes its package manager, update schedule, and available software.'
       },
       packageManager: {
         title: 'Package Manager',
@@ -1360,7 +1378,7 @@
       },
       {
         id: 6,
-        question: 'Which <span class="wiki-term" data-term="packageManager">base distribution</span> appeals to you?',
+        question: 'Which <span class="wiki-term" data-term="baseDistribution">base distribution</span> appeals to you?',
         options: [
           { value: 'debian', label: 'Debian-based', desc: 'Stable, huge community (Ubuntu, Mint)' },
           { value: 'arch', label: 'Arch-based', desc: 'Rolling release, cutting-edge (Manjaro, EndeavourOS, Omarchy)' },
@@ -2534,7 +2552,7 @@
 
             ${alternatives.length ? `
             <label class="compare-toggle">
-              <input type="checkbox" class="compare-checkbox" value="${escapeHtml(recommended.name)}" onchange="onCompareToggle(this)">
+              <input type="checkbox" class="compare-checkbox" value="${escapeHtml(recommended.name)}" aria-label="Compare this distro: ${escapeHtml(recommended.name)}" onchange="onCompareToggle(this)">
               Compare this distro
             </label>
             ` : ''}
@@ -2549,10 +2567,10 @@
               </div>
             </div>
 
-            <div style="margin-top: 2rem;">
+            <div style="margin-top: 2rem; display: flex; flex-wrap: wrap; gap: 1rem;">
               <a href="${recommended.website}" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="background: linear-gradient(135deg, ${visitBg}, ${visitBg}dd); color: ${brandText};">Visit Website →</a>
-              <button class="btn btn-secondary" id="shareBtn" onclick="shareResult(this)" style="margin-left: 1rem;">Copy Share Link</button>
-              <button class="btn btn-secondary" onclick="restartQuiz()" style="margin-left: 1rem;">Start Over</button>
+              <button class="btn btn-secondary" id="shareBtn" onclick="shareResult(this)">Copy Share Link</button>
+              <button class="btn btn-secondary" onclick="restartQuiz()">Start Over</button>
             </div>
           </div>
         </div>
@@ -2567,14 +2585,16 @@
           <h3>You might also like these:</h3>
           <div class="alt-grid">
             ${alternatives.map(distro => `
-              <div class="alt-card" role="button" tabindex="0" onclick="showDistroModal('${distro.name}')" style="border-color: ${distro.brandColor || '#00d4ff'}44;">
-                <h4 style="color: var(--text-primary);">${distro.name}</h4>
-                <p>${distro.description}</p>
-                <div style="margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                  ${distro.tags.slice(0, 3).map(tag => `<span class="tag" style="background: ${distro.brandColor || '#00d4ff'}25; color: var(--text-primary);">${tag}</span>`).join('')}
+              <div class="alt-card" style="border-color: ${distro.brandColor || '#00d4ff'}44;">
+                <div class="alt-card-body" role="button" tabindex="0" onclick="showDistroModal('${distro.name}')" style="cursor: pointer;">
+                  <h4 style="color: var(--text-primary);">${distro.name}</h4>
+                  <p>${distro.description}</p>
+                  <div style="margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                    ${distro.tags.slice(0, 3).map(tag => `<span class="tag" style="background: ${distro.brandColor || '#00d4ff'}25; color: var(--text-primary);">${tag}</span>`).join('')}
+                  </div>
                 </div>
-                <label class="compare-toggle" onclick="event.stopPropagation()">
-                  <input type="checkbox" class="compare-checkbox" value="${escapeHtml(distro.name)}" onchange="onCompareToggle(this)">
+                <label class="compare-toggle">
+                  <input type="checkbox" class="compare-checkbox" value="${escapeHtml(distro.name)}" aria-label="Compare ${escapeHtml(distro.name)}" onchange="onCompareToggle(this)">
                   Compare
                 </label>
               </div>
@@ -2776,7 +2796,7 @@
         if (experience === 'advanced' && distro.difficulty === 'advanced') add(25);
         if (experience === 'beginner' && distro.difficulty === 'advanced') score -= 200; // advanced distros are a bad beginner pick (audit L2)
         if (experience === 'beginner' && distro.difficulty === 'intermediate') score -= 15; // mild mismatch, keeps beginners off intermediate-only pools
-        if (experience === 'some' && distro.difficulty === 'advanced') score -= 15; // same nudge one step up, or Arch, Void and NixOS win close calls
+        if (experience === 'some' && distro.difficulty === 'advanced') score -= 50; // keeps "used it a few times" off experimental/advanced picks when a fitting distro exists
 
         // Hardware type - strongly favor laptop-friendly distros for laptop users
         if (deviceType === 'laptop' && distro.laptopFriendly) add(35);
@@ -3032,10 +3052,16 @@
     // Section switching shared by the nav buttons and the share-hash handler.
     function activateSection(section) {
       document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
-      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        b.classList.remove('active');
+        b.removeAttribute?.('aria-current');
+      });
       document.getElementById(section).classList.add('active');
       const btn = document.querySelector(`.nav-btn[data-section="${section}"]`);
-      if (btn) btn.classList.add('active');
+      if (btn) {
+        btn.classList.add('active');
+        btn.setAttribute?.('aria-current', 'page');
+      }
       window.scrollTo(0, 0);
     }
 
@@ -4127,6 +4153,11 @@
       // not close the dialog and lose the comment being typed. Safari ends the composition
       // first and sends that Escape with isComposing false but keyCode 229.
       if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
+      const tooltipEl = typeof document.getElementById === 'function' ? document.getElementById('tooltip') : null;
+      if (tooltipEl && tooltipEl.style?.display === 'block' && typeof hideTooltip === 'function') {
+        hideTooltip();
+        return;
+      }
       const topmostModal = Array.from(document.querySelectorAll('.modal.active')).at(-1);
       if (topmostModal?.id === 'distroModal') closeModal();
       else if (topmostModal?.id === 'authModal') closeAuthModal();
