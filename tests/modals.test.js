@@ -75,6 +75,29 @@ test('Escape during IME composition does not close the dialog', () => {
   assert.deepEqual(closed, ['closeModal']);
 });
 
+test('Escape dismisses an open tooltip before closing the topmost modal', () => {
+  const src = sliceBetween('// Close any open modal');
+  const listeners = [];
+  let tooltipVisible = true;
+  let tooltipHidden = 0;
+  const document = {
+    addEventListener: (type, fn) => listeners.push(fn),
+    getElementById: (id) => id === 'tooltip' ? { style: { display: tooltipVisible ? 'block' : 'none' } } : null,
+    querySelectorAll: () => [{ id: 'distroModal' }]
+  };
+  const closed = [];
+  const spies = CLOSERS.map(name => () => closed.push(name));
+  const hideTooltip = () => { tooltipVisible = false; tooltipHidden++; };
+  new Function('document', 'wrapFocusIndex', 'hideTooltip', ...CLOSERS, src)(document, () => -1, hideTooltip, ...spies);
+
+  for (const fn of listeners) fn({ key: 'Escape', isComposing: false, keyCode: 27 });
+  assert.equal(tooltipHidden, 1, 'first Escape should dismiss the open tooltip');
+  assert.deepEqual(closed, [], 'first Escape should not close the modal while tooltip is open');
+
+  for (const fn of listeners) fn({ key: 'Escape', isComposing: false, keyCode: 27 });
+  assert.deepEqual(closed, ['closeModal'], 'second Escape should close the modal');
+});
+
 test('the distro dialog opens focused on its title, not the comment box', () => {
   const src = sliceBetween('function showModalEl', 'function hideModalEl');
   let focused = null;

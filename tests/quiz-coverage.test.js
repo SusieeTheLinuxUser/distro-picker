@@ -183,6 +183,20 @@ test('gaming + immutable prefers Bazzite when it can install and no other base w
   assert.equal(pick.name, 'Bazzite');
 });
 
+test('some experience does not get advanced wrong-base, 16GB Qubes on 8GB, or non-gaming NixOS over fitting distros', () => {
+  setAnswers({ 1: 'some', 2: 'desktop', 3: 'amd', 4: '4gb', 5: 'no', 6: 'fedora', 7: 'kde', 8: 'rolling', 9: 'development' });
+  assert.equal(calculateRecommendation().base, 'fedora');
+
+  setAnswers({ 1: 'some', 2: 'laptop', 3: 'intel', 4: '8gb', 5: 'no', 6: 'independent', 7: 'xfce', 8: 'stable', 9: 'development' });
+  assert.notEqual(calculateRecommendation().name, 'Qubes OS');
+
+  setAnswers({ 1: 'some', 2: 'desktop', 3: 'nvidia', 4: '8gb', 5: 'unsure', 6: 'independent', 7: 'gnome', 8: 'stable', 9: 'gaming' });
+  assert.notEqual(calculateRecommendation().difficulty, 'advanced');
+
+  setAnswers({ 1: 'some', 2: 'desktop', 3: 'nvidia', 4: '8gb', 5: 'unsure', 6: 'independent', 7: 'kde', 8: 'stable', 9: 'gaming' });
+  assert.equal(calculateRecommendation().name, 'Regata OS');
+});
+
 test('beginner laptop alternatives stay beginner-safe and laptop-friendly', () => {
   setAnswers({ 1: 'beginner', 2: 'laptop', 3: 'intel', 4: '8gb', 5: 'no', 6: 'arch', 7: 'any', 8: 'any', 9: 'daily' });
   const pick = calculateRecommendation();
@@ -231,6 +245,10 @@ test('quality pass 2026-12 sweep: no clearly bad pick in any of the 216,000 answ
       if (answers[2] === 'laptop') {
         assert.ok(pick.laptopFriendly,
           `laptop user got non-laptop-friendly ${pick.name} for ${JSON.stringify(answers)}`);
+      }
+      if (answers[1] === 'some' && answers[6] !== 'any' && pick.difficulty === 'advanced') {
+        assert.equal(pick.base, answers[6],
+          `some-experience user got wrong-base advanced ${pick.name} for ${JSON.stringify(answers)}`);
       }
       for (const alt of logic.calculateAlternatives(pick)) {
         if (answers[1] === 'beginner') {

@@ -456,6 +456,47 @@ test('mobile/a11y guards: grids clamp to 100%, wiki terms show focus, skip link 
     'focus must be restored after ta.remove()');
 });
 
+test('phone layout and accessibility guards: inline-block .btn, flex-wrap result actions, Q6 tooltip, nav aria-current, and non-nested compare checkboxes', () => {
+  // .btn is used on <a> tags (Visit Website / Visit Official Website); without inline-block
+  // vertical padding overlaps wrapped buttons and margin-bottom is ignored.
+  const btnRule = html.slice(html.indexOf('.btn {'), html.indexOf('.btn-primary {'));
+  assert.match(btnRule, /display:\s*inline-block/);
+  assert.match(btnRule, /text-decoration:\s*none/);
+
+  // Result action row must wrap cleanly with gap instead of margin-left: 1rem indenting wrapped rows.
+  const showResultsSrc = sliceBetween('function showResults', 'function generateExplanation');
+  assert.match(showResultsSrc, /display:\s*flex;\s*flex-wrap:\s*wrap;\s*gap:\s*1rem/);
+  assert.ok(!showResultsSrc.includes('id="shareBtn" onclick="shareResult(this)" style="margin-left: 1rem;"'),
+    'wrapped result buttons must use flex gap instead of margin-left');
+
+  // File input in profile modal must allow shrinking inside its flex container on narrow phones.
+  const avatarInputTag = html.match(/<input id="profileAvatarFile"[^>]*>/)?.[0] || '';
+  assert.match(avatarInputTag, /min-width:\s*0/);
+  assert.match(avatarInputTag, /max-width:\s*100%/);
+
+  // Q6 "base distribution" tooltip must point to a base-distribution wiki entry, not packageManager.
+  const { wikiTerms, quizQuestions } = new Function(dataSrc + '\nreturn { wikiTerms, quizQuestions };')();
+  const q6 = quizQuestions.find(q => q.id === 6);
+  const termMatch = q6.question.match(/data-term="([^"]+)"/);
+  assert.ok(termMatch, 'Q6 should have a wiki-term tooltip');
+  assert.notEqual(termMatch[1], 'packageManager', 'Q6 "base distribution" must not open Package Manager tooltip');
+  assert.ok(wikiTerms[termMatch[1]], `wikiTerms missing entry for ${termMatch[1]}`);
+
+  // Alternative cards must not nest <input type="checkbox"> inside role="button", and
+  // compare checkboxes must announce the distro name.
+  assert.ok(!/<div class="alt-card"[^>]*role="button"/.test(showResultsSrc),
+    '.alt-card must not put role="button" around the compare checkbox');
+  assert.match(showResultsSrc, /class="alt-card-body" role="button" tabindex="0"/);
+  assert.match(showResultsSrc, /aria-label="Compare \$\{escapeHtml\(/);
+  const focusRule = html.slice(html.indexOf('.option:focus-visible'), html.indexOf('.option-label {'));
+  assert.match(focusRule, /\.alt-card-body:focus-visible/);
+
+  // Active nav button exposes aria-current="page" initially and via activateSection().
+  assert.match(html, /<button class="nav-btn active" data-section="quiz" aria-current="page">/);
+  const activateSrc = sliceBetween('function activateSection', 'function shareResult');
+  assert.match(activateSrc, /aria-current/);
+});
+
 test('a rate-limited login says to wait instead of calling the password wrong', async () => {
   const src = sliceBetween('async function handleLogin', 'function renderAuth');
   const errors = [];
