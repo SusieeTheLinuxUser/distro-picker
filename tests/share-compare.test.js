@@ -355,3 +355,12 @@ test('compareRows: one row per field, one value per known distro, unknown names 
   assert.deepEqual(compareRows([]), compareRows([]).map(r => ({ label: r.label, values: [] })));
   assert.ok(compareRows(null).every(r => r.values.length === 0));
 });
+
+test('compareRows shows distro facts even when the quiz uses broader categories', () => {
+  const { compareRows } = loadShare();
+  const rows = compareRows(['Regata OS', 'Pop!_OS', 'Fedora Workstation', 'Fedora Silverblue', 'Fedora Kinoite']);
+  const values = label => rows.find(row => row.label === label).values;
+  assert.equal(values('Base')[0], 'openSUSE');
+  assert.equal(values('Bootloader')[1], 'systemd-boot (UEFI) or GRUB (BIOS)');
+  assert.deepEqual(values('Release').slice(2), Array(3).fill('About every 6 months'));
+});

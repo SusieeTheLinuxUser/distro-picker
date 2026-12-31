@@ -1430,6 +1430,7 @@
         base: 'fedora',
         immutable: true,
         release: 'semi',
+        releaseLabel: 'About every 6 months',
         desktop: 'gnome',
         difficulty: 'intermediate',
         description: 'Immutable desktop OS based on Fedora with rpm-ostree. Perfect balance of stability and cutting-edge features.',
@@ -1530,7 +1531,7 @@
         gpuSupport: ['nvidia', 'amd', 'intel'],
         laptopFriendly: true,
         ramRecommended: '8gb',
-        bootloader: 'systemd-boot',
+        bootloader: 'systemd-boot (UEFI) or GRUB (BIOS)',
         brandColor: '#faa41a'
       },
       {
@@ -1539,6 +1540,7 @@
         base: 'fedora',
         immutable: false,
         release: 'semi',
+        releaseLabel: 'About every 6 months',
         desktop: 'gnome',
         difficulty: 'intermediate',
         description: 'Cutting-edge features, sponsored by Red Hat. Great for developers.',
@@ -1666,6 +1668,7 @@
         base: 'fedora',
         immutable: true,
         release: 'semi',
+        releaseLabel: 'About every 6 months',
         desktop: 'kde',
         difficulty: 'intermediate',
         description: 'Immutable version of Fedora with KDE Plasma. Modern and stable.',
@@ -1869,6 +1872,7 @@
         name: 'Regata OS',
         popularity: 23, // tie-break rank, 1 = most popular (audit M5)
         base: 'independent',
+        baseLabel: 'openSUSE',
         immutable: false,
         release: 'semi',
         desktop: 'kde',
@@ -1917,6 +1921,7 @@
         softwareRendering: true, // Qubes apps use the CPU unless a dedicated GPU is passed through (qubes-os.org/faq/)
         laptopFriendly: true,
         ramRecommended: '16gb',
+        needsOver4gb: true, // Qubes lists 8GB as the minimum
         bootloader: 'GRUB',
         brandColor: '#3874d8'
       },
@@ -2522,7 +2527,7 @@
             <div class="result-details">
               <div class="detail-item" style="border-left-color: ${brandColor};">
                 <div class="detail-label">Base</div>
-                <div class="detail-value">${capitalizeFirst(recommended.base)}</div>
+                <div class="detail-value">${recommended.baseLabel || capitalizeFirst(recommended.base)}</div>
               </div>
               <div class="detail-item" style="border-left-color: ${brandColor};">
                 <div class="detail-label">Type</div>
@@ -2530,7 +2535,7 @@
               </div>
               <div class="detail-item" style="border-left-color: ${brandColor};">
                 <div class="detail-label">Release</div>
-                <div class="detail-value">${capitalizeFirst(recommended.release)}</div>
+                <div class="detail-value">${recommended.releaseLabel || capitalizeFirst(recommended.release)}</div>
               </div>
               <div class="detail-item" style="border-left-color: ${brandColor};">
                 <div class="detail-label">Difficulty</div>
@@ -2664,7 +2669,7 @@
 
       // RAM considerations
       if (ram === '4gb' && distro.ramRecommended === '4gb') {
-        reasons.push(`<strong>Lightweight champion:</strong> ${distro.name} runs smoothly on your system with minimal RAM usage, leaving resources for your applications.`);
+        reasons.push(`<strong>RAM tip:</strong> We recommend 4GB for ${distro.name}. If you have less, check the minimum before installing.`);
       } else if (ram === '16gb' && distro.ramRecommended === '16gb') {
         reasons.push(`<strong>Performance powerhouse:</strong> With your RAM, ${distro.name} can fully utilize all its features without any compromises.`);
       } else if (ram === '4gb' && distro.ramRecommended === '16gb') {
@@ -2679,7 +2684,7 @@
       }
 
       // Base distro alignment
-      if (base === distro.base && base !== 'any') {
+      if (base === distro.base && base !== 'any' && !distro.baseLabel) {
         const baseNames = {
           'debian': 'Debian',
           'arch': 'Arch',
@@ -2985,8 +2990,8 @@
 
     // Fields shown side by side in the compare table.
     const compareFields = [
-      { key: 'base', label: 'Base', format: v => capitalizeFirst(v) },
-      { key: 'release', label: 'Release', format: v => capitalizeFirst(v) },
+      { key: 'base', label: 'Base', format: (v, d) => d?.baseLabel || capitalizeFirst(v) },
+      { key: 'release', label: 'Release', format: (v, d) => d?.releaseLabel || capitalizeFirst(v) },
       { key: 'desktop', label: 'Desktop', format: v => capitalizeFirst(v) },
       { key: 'difficulty', label: 'Difficulty', format: v => capitalizeFirst(v) },
       { key: 'bootloader', label: 'Bootloader', format: v => v },
@@ -2999,7 +3004,7 @@
       const selected = (names || []).map(n => distros.find(d => d.name === n)).filter(Boolean);
       return compareFields.map(f => ({
         label: f.label,
-        values: selected.map(d => f.format(d[f.key]))
+        values: selected.map(d => f.format(d[f.key], d))
       }));
     }
 
@@ -3305,7 +3310,7 @@
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 1rem; margin-bottom: 2rem;">
           <div class="detail-item">
             <div class="detail-label">Base</div>
-            <div class="detail-value">${capitalizeFirst(distro.base)}</div>
+            <div class="detail-value">${distro.baseLabel || capitalizeFirst(distro.base)}</div>
           </div>
           <div class="detail-item">
             <div class="detail-label">Type</div>
@@ -3313,7 +3318,7 @@
           </div>
           <div class="detail-item">
             <div class="detail-label">Release</div>
-            <div class="detail-value">${capitalizeFirst(distro.release)}</div>
+            <div class="detail-value">${distro.releaseLabel || capitalizeFirst(distro.release)}</div>
           </div>
           <div class="detail-item">
             <div class="detail-label">Difficulty</div>

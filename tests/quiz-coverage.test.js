@@ -60,6 +60,7 @@ test('data: every distro has a unique popularity rank and a known nvidiaEase', (
     assert.equal(distros.find(d => d.name === n).nvidiaEase, 'auto', `${n} should be auto`);
   }
   assert.equal(distros.find(d => d.name === 'Bazzite').needsOver4gb, true, 'Bazzite needs 8GB to install');
+  assert.equal(distros.find(d => d.name === 'Qubes OS').needsOver4gb, true, 'Qubes requires at least 8GB');
   assert.equal(distros.find(d => d.name === 'Chimera Linux').musl, true, 'Chimera is musl-only');
   assert.equal(distros.filter(d => d.musl).map(d => d.name).join(), 'Chimera Linux');
 });
