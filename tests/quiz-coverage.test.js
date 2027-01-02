@@ -60,6 +60,7 @@ test('data: every distro has a unique popularity rank and a known nvidiaEase', (
     assert.equal(distros.find(d => d.name === n).nvidiaEase, 'auto', `${n} should be auto`);
   }
   assert.equal(distros.find(d => d.name === 'Bazzite').needsOver4gb, true, 'Bazzite needs 8GB to install');
+  assert.equal(distros.find(d => d.name === 'Qubes OS').needsOver4gb, true, 'Qubes requires at least 8GB');
   assert.equal(distros.find(d => d.name === 'Chimera Linux').musl, true, 'Chimera is musl-only');
   assert.equal(distros.filter(d => d.musl).map(d => d.name).join(), 'Chimera Linux');
 });
@@ -90,7 +91,7 @@ test('audit M4: elementary OS can win (GNOME answers match its Pantheon desktop)
   assert.equal(calculateRecommendation().name, 'elementary OS');
 });
 
-test('all 216,000 answer sets: every distro can win and all suggestions fit the graphics needs', () => {
+test('all 216,000 answer sets: every distro can win and all suggestions fit graphics and Ubuntu RAM requirements', () => {
   const wins = new Set();
   let combos = 0;
   (function rec(qi) {
@@ -99,6 +100,9 @@ test('all 216,000 answer sets: every distro can win and all suggestions fit the 
       const pick = calculateRecommendation();
       wins.add(pick.name);
       for (const d of [pick, ...logic.calculateAlternatives(pick)]) {
+        if (answers[4] === '4gb') {
+          assert.notEqual(d.name, 'Ubuntu', 'Ubuntu Desktop requires 6GB: ' + JSON.stringify(answers));
+        }
         if (answers[3] !== 'none') {
           assert.ok(d.gpuSupport.includes(answers[3]), `${d.name} lacks GPU support for ${JSON.stringify(answers)}`);
         }
